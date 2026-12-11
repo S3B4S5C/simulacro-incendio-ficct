@@ -36,7 +36,7 @@ salir solas y llegar al punto de encuentro del patio antes de que el fuego y el 
    emergencia** del lado este.
 5. **Fin.** El simulacro termina cuando el jugador llega al punto de encuentro, cuando muere o cuando pasan
    5 minutos desde la alarma. La pantalla de resultados muestra el tiempo de evacuación, las personas salvadas,
-   las misiones cumplidas y si fue un **éxito** (llegar vivo y rescatar a las 3 personas atrapadas) o un
+   las misiones cumplidas y si fue un **éxito** (llegar vivo y rescatar a las 3 personas atrapadas; quienes te siguen cuentan como rescatados al llegar contigo) o un
    **fracaso**. Desde ahí se reinicia.
 
 ## Misiones
@@ -95,7 +95,7 @@ el jugador lo guía con **E**.
 Assets/
   Editor/
     GeneradorFICCT.cs        Construye la escena FICCT (menú FICCT > Generar escena del simulacro)
-    ConstruirJuego.cs        Genera el ejecutable de Windows (menú FICCT > Construir ejecutable Windows)
+    ConstruirJuego.cs        Genera los ejecutables (menú FICCT > Construir ejecutable Windows / Linux)
   Scenes/
     FICCT.unity              Escena del parcial
     Escenario.unity          Escena de la clase
@@ -113,8 +113,13 @@ Assets/
 1. Abrir el proyecto con **Unity 6000.4.9f1** (Unity Hub) y abrir `Assets/Scenes/FICCT.unity`.
 2. Para regenerar la escena desde cero: menú **FICCT > Generar escena del simulacro**.
 3. Para el ejecutable: menú **FICCT > Construir ejecutable Windows** (requiere el módulo *Windows Build
-   Support (Mono)*). Queda en `Builds/Windows/SimulacroFICCT.exe`. También desde la terminal:
+   Support (Mono)*). Queda en `Builds/Windows/SimulacroFICCT.exe`; para entregarlo se comprime la carpeta
+   `Builds/Windows` completa (el `.exe` necesita la carpeta `SimulacroFICCT_Data` y las DLL que están a su lado).
+   También desde la terminal, con el editor cerrado:
 
    ```bash
    unity run . -- -executeMethod ConstruirJuego.Windows
+   unity run . -- -executeMethod ConstruirJuego.Linux    # Builds/Linux/SimulacroFICCT.x86_64
    ```
+
+La carpeta `Builds/` no se sube al repositorio (está en `.gitignore`): los ejecutables se entregan aparte.
