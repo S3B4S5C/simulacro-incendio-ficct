@@ -1,0 +1,120 @@
+# Simulacro de incendio en la FICCT (Unity 6)
+
+Segundo parcial: el simulacro de evacuación hecho en clase, ampliado a un simulacro de incendio jugable en
+primera persona dentro de la FICCT. El jugador recorre la facultad en horario de clases; a los 15 segundos
+empieza un incendio en el laboratorio del piso 2. Hay que dar la alarma, ayudar a las personas que no pueden
+salir solas y llegar al punto de encuentro del patio antes de que el fuego y el humo tomen el edificio.
+
+- **Motor:** Unity 6000.4.9f1 (URP, AI Navigation, Input System, Shader Graph)
+- **Escena del parcial:** `Assets/Scenes/FICCT.unity` (primera en Build Settings)
+- **Escena de la clase:** `Assets/Scenes/Escenario.unity` (se conserva sin cambios)
+- **Ejecutable Windows:** `Builds/Windows/SimulacroFICCT.exe` (ver "Cómo compilar")
+
+## Controles
+
+| Tecla | Acción |
+|---|---|
+| W A S D | Moverse |
+| Ratón | Mirar |
+| Shift izquierdo | Correr |
+| C o Ctrl izquierdo (mantener) | Agacharse: en el humo se pierde mucha menos vida |
+| E | Interactuar: ayudar a una persona, activar un pulsador, cerrar una puerta, tomar el extintor |
+| Clic izquierdo (mantener) | Usar el extintor (después de tomarlo) |
+| R | Reiniciar desde la pantalla de resultados |
+
+## Cómo se juega
+
+1. **Horario de clases (0 a 15 s).** Unas 20 personas caminan por los pasillos y entran y salen de las aulas en
+   los 4 pisos. El jugador empieza en el pasillo del piso 3, junto a un extintor.
+2. **Empieza el incendio (15 s).** Aparece fuego en el laboratorio del piso 2 y el HUD avisa. Si el jugador activa
+   un **pulsador de alarma** (hay uno en cada piso), la alarma suena enseguida; si no, salta sola a los 45 s.
+3. **Emergencia.** Suena la sirena, se cortan las luces normales y quedan solo las rojas de emergencia, las
+   señales de salida empiezan a latir y todos evacúan hacia el punto de encuentro. El fuego y el humo se
+   propagan a pasillos y aulas con el tiempo.
+4. **Ruta bloqueada (50 s después de la alarma).** Se derrumba el techo de la salida principal. Las señales de
+   esa salida se ponen rojas y parpadean, y todas las personas recalculan su ruta hacia la **salida de
+   emergencia** del lado este.
+5. **Fin.** El simulacro termina cuando el jugador llega al punto de encuentro, cuando muere o cuando pasan
+   5 minutos desde la alarma. La pantalla de resultados muestra el tiempo de evacuación, las personas salvadas,
+   las misiones cumplidas y si fue un **éxito** (llegar vivo y rescatar a las 3 personas atrapadas) o un
+   **fracaso**. Desde ahí se reinicia.
+
+## Misiones
+
+| Misión | Cómo se cumple |
+|---|---|
+| Rescatar a las personas atrapadas (3) | Ing. Rocío (piso 4, Aula 4-5), Tomás (piso 2, Aula 2-2) y Elena (piso 1, Aula 1-6) están en el suelo con un **!** rojo. Con **E** se levantan y te siguen hasta el punto de encuentro. |
+| Activar un pulsador de alarma | Usar un pulsador (E) antes de que salte la alarma automática. |
+| Cerrar la puerta del laboratorio | Cerrar la puerta cortafuego del laboratorio (piso 2): el humo del pasillo se llena más lento y el fuego no se propaga por ese lado. |
+| Revisar que el Aula 4-3 quede vacía | Entrar al Aula 4-3 con la alarma sonando cuando ya no quede nadie adentro. |
+
+Además, **Don Ramiro** (piso 3, con un **?** amarillo) se desorienta con la alarma y se queda quieto hasta que
+el jugador lo guía con **E**.
+
+## Dónde está implementado cada requerimiento
+
+### 1. Ambiente de la FICCT
+
+| Requerimiento | Implementación |
+|---|---|
+| Edificio de 4 pisos, varias aulas, laboratorio, escalera y patio | `Assets/Editor/GeneradorFICCT.cs` construye la escena `FICCT.unity`: 4 pisos con 6 aulas cada uno (`ConstruirPiso`, `ConstruirMobiliario`), el **Laboratorio** en el piso 2 (`PisoLaboratorio`, `AulaLaboratorio`), **dos escaleras** con descansos (`ConstruirEscaleras`, `Rampa`) y el **patio** con el punto de encuentro (`ConstruirTerreno`, `CrearPuntoEncuentro`). |
+| Dos salidas, una de emergencia | Salida principal al patio (puerta doble en la fachada, planta baja) y **salida de emergencia** en el muro este de la escalera este (`ConstruirPiso`, `piso == 0`). |
+| Colisiones coherentes | Paredes, losas, barandas y escaleras con colliders; paredes invisibles sobre las barandas y un cerco alrededor del predio (`CercoLado`). `Assets/Scripts/LimiteEscenario.cs` devuelve al jugador al inicio si sale de los límites. |
+
+### 2. Más personas en movimiento
+
+| Requerimiento | Implementación |
+|---|---|
+| 20 o más personas con NavMesh en distintas aulas y pisos | 22 personas con rutina (6, 5, 6 y 5 por piso), más 1 desorientada y 3 atrapadas: `CrearPersonas` en el generador. NavMesh horneado con `NavMeshSurface` (`HornearNavMesh`, guardado en `Assets/Scenes/FICCT/NavMesh-FICCT.asset`). |
+| Actividad propia antes de la alarma | `Assets/Scripts/Simulacro/PersonaNPC.cs`, corrutina `Rutina()`: camina entre puntos del pasillo y de las aulas de su piso y espera un rato en cada uno. |
+| Al sonar la alarma evacúan al punto de encuentro | `PersonaNPC.AlSonarLaAlarma()` y `Evacuar()`; `Assets/Scripts/Simulacro/PuntoEncuentro.cs` reparte lugares en el patio. |
+| Comportamientos distintos | `Assets/Scripts/Simulacro/PerfilPersona.cs`: **Rápida**, **Normal** y **Lenta** (velocidades y tiempos de reacción distintos) y rutas distintas (`rutaEvacuacion`: escalera oeste, escalera este o directo a la salida de emergencia). |
+| Una persona desorientada o quieta hasta que el jugador la guía | Perfil `Desorientada` (Don Ramiro): `PersonaNPC.Desorientarse()`; con E pasa a `Siguiendo` y sigue al jugador. |
+
+### 3. Misiones extra
+
+| Requerimiento | Implementación |
+|---|---|
+| Salvar al menos 3 personas atrapadas o heridas (tecla E, te siguen) | Perfil `Atrapada` en `PersonaNPC.cs` (`QuedarAtrapada`, `Interactuar`, seguimiento en `Update`). Interacción con E: `Assets/Scripts/Simulacro/InteraccionJugador.cs` + `Interactuable.cs`. Misión: `MisionRescate.cs`. |
+| Al menos una misión más | Tres: `PulsadorAlarma.cs` + `MisionPulsador.cs`; `PuertaCortafuego.cs` + `MisionPuertaCortafuego.cs`; `MisionRevisarAula.cs`. Base común: `Mision.cs`. |
+| Pantalla de resultados con tiempo, personas salvadas, misiones y éxito o fracaso; reinicio | `Assets/Scripts/Simulacro/GestorSimulacro.cs` (cuándo y cómo termina) y `PantallaResultados.cs` (texto, botón y tecla R). |
+
+### 4. Nuevas implementaciones
+
+| Requerimiento | Implementación |
+|---|---|
+| **Extintor** con raycast y partículas; los fuegos grandes no se apagan | `Assets/Scripts/Simulacro/Extintor.cs` (recoger con E) y `UsoExtintor.cs` (`Physics.SphereCastNonAlloc` desde la cámara + `ParticleSystem` del chorro). `Assets/Scripts/Emergencia/Fuego.cs`: `Extinguir()` solo afecta fuegos pequeños (`PuedeApagarse`); los grandes avisan que hay que evacuar. |
+| **Propagación del fuego y del humo** con temporizadores o corrutinas | `Assets/Scripts/Simulacro/PropagacionFuego.cs`: corrutina `Propagar()` con una línea de tiempo de etapas (`EtapaPropagacion.cs`) que enciende fuegos y zonas de humo nuevas. Cada `Fuego` crece con su temporizador y a los 40 s pasa de pequeño a grande. |
+| En el humo se pierde vida más rápido de pie que agachado | `Assets/Scripts/Simulacro/ZonaHumo.cs` (densidad que crece con el tiempo) → `SaludJugador.RespirarHumo()`; `factorHumoAgachado = 0.25` en `Assets/Scripts/Emergencia/SaludJugador.cs`. Agacharse: `ControladorPrimeraPersona.Agacharse()`. Niebla: `HumoAmbiente.cs`. |
+| **Ruta bloqueada** con `NavMeshObstacle` (carve) y recálculo de rutas | `Assets/Scripts/Simulacro/RutaBloqueada.cs`: derrumbe en la salida principal que activa un `NavMeshObstacle` con carving y llama a `GestorEmergencia.BloquearRuta()`. `PersonaNPC.RecalcularRuta()` rehace el camino. Los fuegos grandes también tienen `NavMeshObstacle` con carve. |
+| **Señalización** con material de Shader Graph según el estado; corte de luces normales | Shader Graph `Assets/Shaders/SenalSalida.shadergraph` (propiedad `_Estado`: 0 verde fijo, 1 verde que late, 2 rojo que parpadea; nodos Property, Time y Custom Function). Material `Assets/Materiales/FICCT/Mat_SenalSalida.mat`. `Assets/Scripts/Simulacro/SenalSalida.cs` le pasa el estado de `GestorEmergencia` (`EstadoEmergencia.cs`). `Assets/Scripts/Emergencia/LucesAlarma.cs` apaga las luces normales y las lámparas y enciende las de emergencia. |
+
+## Estructura del proyecto
+
+```
+Assets/
+  Editor/
+    GeneradorFICCT.cs        Construye la escena FICCT (menú FICCT > Generar escena del simulacro)
+    ConstruirJuego.cs        Genera el ejecutable de Windows (menú FICCT > Construir ejecutable Windows)
+  Scenes/
+    FICCT.unity              Escena del parcial
+    Escenario.unity          Escena de la clase
+  Scripts/
+    ControladorPrimeraPersona.cs, LimiteEscenario.cs        (de la clase; se agregó agacharse)
+    Emergencia/              Scripts de la clase ampliados: GestorEmergencia, Fuego, SaludJugador,
+                             HumoAmbiente, LucesAlarma, PersonaEvacuando, EstadoEmergencia
+    Simulacro/               Scripts nuevos del parcial
+  Shaders/SenalSalida.shadergraph
+  Materiales/FICCT/          Materiales generados para la escena
+```
+
+## Cómo abrir y compilar
+
+1. Abrir el proyecto con **Unity 6000.4.9f1** (Unity Hub) y abrir `Assets/Scenes/FICCT.unity`.
+2. Para regenerar la escena desde cero: menú **FICCT > Generar escena del simulacro**.
+3. Para el ejecutable: menú **FICCT > Construir ejecutable Windows** (requiere el módulo *Windows Build
+   Support (Mono)*). Queda en `Builds/Windows/SimulacroFICCT.exe`. También desde la terminal:
+
+   ```bash
+   unity run . -- -executeMethod ConstruirJuego.Windows
+   ```
