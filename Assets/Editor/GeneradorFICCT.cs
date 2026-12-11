@@ -126,7 +126,7 @@ public static class GeneradorFICCT
         matPizarra = Mat("Pizarra", new Color(0.08f, 0.25f, 0.15f));
         matPatio = Mat("Patio", new Color(0.62f, 0.6f, 0.56f));
         matPasto = Mat("Pasto", new Color(0.27f, 0.45f, 0.2f));
-        matEncuentro = Mat("PuntoEncuentro", new Color(0.1f, 0.75f, 0.3f), 0f, new Color(0.02f, 0.25f, 0.05f));
+        matEncuentro = Mat("PuntoEncuentro", new Color(0.2f, 0.55f, 0.28f), 0f, new Color(0.01f, 0.07f, 0.02f));
         matLamparaOn = Mat("LamparaEncendida", Color.white, 0f, new Color(2.5f, 2.5f, 2.3f));
         matLamparaOff = Mat("LamparaApagada", new Color(0.3f, 0.3f, 0.3f));
         matMarco = Mat("MarcoPuerta", new Color(0.2f, 0.45f, 0.3f));
@@ -680,20 +680,20 @@ public static class GeneradorFICCT
 
         // Paneles oscuros detrás de los textos para que se lean sobre cualquier fondo.
         Image fondoArriba = Panel("FondoArriba", hud.transform, new Color(0, 0, 0, 0.45f));
-        Anclar(fondoArriba.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(1160, 200));
+        Anclar(fondoArriba.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(760, 190));
         Image fondoMisiones = Panel("FondoMisiones", hud.transform, new Color(0, 0, 0, 0.45f));
-        Anclar(fondoMisiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(640, 200));
+        Anclar(fondoMisiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(560, 250));
         Image fondoVida = Panel("FondoVida", hud.transform, new Color(0, 0, 0, 0.45f));
         Anclar(fondoVida.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -15), new Vector2(420, 100));
         fondoArriba.raycastTarget = fondoMisiones.raycastTarget = fondoVida.raycastTarget = false;
         fondoVida.transform.SetAsFirstSibling();
 
         TMP_Text tiempo = TextoUI("Tiempo", hud.transform, "", 38, TextAlignmentOptions.Top);
-        Anclar(tiempo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(900, 100));
+        Anclar(tiempo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(720, 100));
         TMP_Text objetivo = TextoUI("Objetivo", hud.transform, "", 28, TextAlignmentOptions.Top);
-        Anclar(objetivo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -120), new Vector2(1100, 80));
-        TMP_Text misiones = TextoUI("Misiones", hud.transform, "", 22, TextAlignmentOptions.TopLeft);
-        Anclar(misiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -20), new Vector2(620, 220));
+        Anclar(objetivo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -115), new Vector2(720, 80));
+        TMP_Text misiones = TextoUI("Misiones", hud.transform, "", 21, TextAlignmentOptions.TopLeft);
+        Anclar(misiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -20), new Vector2(530, 235));
         TMP_Text mensaje = TextoUI("Mensaje", hud.transform, "", 30, TextAlignmentOptions.Center);
         mensaje.color = new Color(1f, 0.95f, 0.7f);
         Anclar(mensaje.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 230), new Vector2(1400, 90));

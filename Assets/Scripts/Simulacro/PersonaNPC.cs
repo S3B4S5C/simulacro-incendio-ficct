@@ -200,7 +200,7 @@ public class PersonaNPC : Interactuable
         MostrarMarcador(false);
         Estado = EstadoPersona.Siguiendo;
         agente.isStopped = false;
-        agente.speed = Mathf.Max(velocidadEvacuacion, 3.2f);
+        agente.speed = Mathf.Max(velocidadEvacuacion, 4.6f); // casi como el jugador corriendo, para no quedarse atrás
         agente.stoppingDistance = distanciaAlSeguir;
         proximoSeguimiento = 0f;
 

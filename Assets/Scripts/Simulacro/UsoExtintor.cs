@@ -102,15 +102,25 @@ public class UsoExtintor : MonoBehaviour
 
         Fuego mejor = null;
         float mejorDistancia = float.MaxValue;
+        float distanciaPared = float.MaxValue;
         for (int i = 0; i < cantidad; i++)
         {
-            Fuego fuego = impactos[i].collider.GetComponentInParent<Fuego>();
-            if (fuego != null && fuego.EstaEncendido && impactos[i].distance < mejorDistancia)
+            Collider tocado = impactos[i].collider;
+            Fuego fuego = tocado.GetComponentInParent<Fuego>();
+            if (fuego != null)
             {
-                mejor = fuego;
-                mejorDistancia = impactos[i].distance;
+                if (fuego.EstaEncendido && impactos[i].distance < mejorDistancia)
+                {
+                    mejor = fuego;
+                    mejorDistancia = impactos[i].distance;
+                }
+            }
+            else if (!tocado.isTrigger && impactos[i].distance > 0f && !tocado.transform.IsChildOf(transform))
+            {
+                // Una pared (o cualquier sólido) frena el chorro: no apaga lo que está detrás.
+                distanciaPared = Mathf.Min(distanciaPared, impactos[i].distance);
             }
         }
-        return mejor;
+        return mejorDistancia <= distanciaPared ? mejor : null;
     }
 }

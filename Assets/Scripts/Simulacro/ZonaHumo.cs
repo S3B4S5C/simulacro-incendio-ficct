@@ -7,7 +7,7 @@ public class ZonaHumo : MonoBehaviour
     [SerializeField] Vector3 tamano = new Vector3(6f, 3.5f, 3f);
     [SerializeField] float segundosHastaLlenarse = 45f;
     [Tooltip("Vida por segundo que quita de pie con el humo al máximo.")]
-    [SerializeField] float danoMaximo = 9f;
+    [SerializeField] float danoMaximo = 6f;
     [SerializeField] ParticleSystem particulas;
     [SerializeField] float particulasMaximas = 14f;
 
