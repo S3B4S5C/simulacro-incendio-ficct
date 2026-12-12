@@ -44,14 +44,14 @@ lento. Sin aliento solo se puede caminar hasta recuperarlo.
    emergencia** del lado este.
 5. **Fin.** El simulacro termina cuando el jugador llega al punto de encuentro, cuando muere o cuando pasan
    5 minutos desde la alarma. La pantalla de resultados muestra el tiempo de evacuación, las personas salvadas,
-   las misiones cumplidas y si fue un **éxito** (llegar vivo y rescatar a las 3 personas atrapadas; quienes te siguen cuentan como rescatados al llegar contigo) o un
+   las misiones cumplidas, el **puntaje** y si fue un **éxito** (llegar vivo y rescatar al menos a 3 personas; quienes te siguen cuentan como rescatados al llegar contigo) o un
    **fracaso**. Desde ahí se reinicia.
 
 ## Misiones
 
 | Misión | Cómo se cumple |
 |---|---|
-| Rescatar a las personas atrapadas (3) | Ing. Rocío (piso 4, Aula 4-5), Tomás (piso 2, Aula 2-2) y Elena (piso 1, Aula 1-6) están en el suelo con un **!** rojo. Con **E** se levantan y te siguen hasta el punto de encuentro. |
+| Rescatar a las personas atrapadas (7) | Están en el suelo con un **!** rojo y una etiqueta con su nombre, cargo y puntos. Con **E** se levantan y te siguen hasta el punto de encuentro. Ver la tabla de puntaje. |
 | Activar un pulsador de alarma | Usar un pulsador (E) antes de que salte la alarma automática. |
 | Cerrar la puerta del laboratorio | Cerrar la puerta cortafuego del laboratorio (piso 2): el humo del pasillo se llena más lento y el fuego no se propaga por ese lado. |
 | Revisar que el Aula 4-3 quede vacía | Entrar al Aula 4-3 con la alarma sonando cuando ya no quede nadie adentro. |
@@ -60,13 +60,45 @@ lento. Sin aliento solo se puede caminar hasta recuperarlo.
 Además, **Don Ramiro** (piso 3, con un **?** amarillo) se desorienta con la alarma y se queda quieto hasta que
 el jugador lo guía con **E**.
 
+## Oficina del decano y puntaje por rescate
+
+En el piso 4, donde antes estaba el Aula 4-1, está el **Decanato**: una secretaría junto al pasillo (escritorio,
+computadora, sofá de espera) y, detrás de una pared con puerta, el **despacho del decano** (escritorio con placa
+"Ing. Peinado · DECANO", sillón, sillas de visita, biblioteca, cuadro, alfombra y la bandera de Bolivia).
+Ahí está el **Ing. Peinado**, atrapado.
+
+Cada persona que el jugador lleva al punto de encuentro suma puntos según su **cargo**. El puntaje se ve en el
+panel de misiones durante el juego y en la pantalla de resultados, con el detalle de a quién se rescató.
+
+| Persona | Dónde está | Cargo | Puntos |
+|---|---|---|---|
+| Ing. Peinado | Piso 4, Decanato (despacho) | Decano | **100** |
+| Ing. Rocío | Piso 4, Aula 4-5 | Docente | 50 |
+| Ing. Braulio | Piso 3, Aula 3-6 | Docente | 50 |
+| Ing. Miranda | Piso 2, Aula 2-6 | Docente | 50 |
+| Aux. Marcelo | Piso 2, Aula 2-3 (junto al laboratorio) | Aux. de laboratorio | 30 |
+| Don Ramiro (desorientado) | Pasillo del piso 3 | Administrativo | 20 |
+| Tomás | Piso 2, Aula 2-2 | Alumno | 10 |
+| Elena | Piso 1, Aula 1-6 | Alumno | 10 |
+
+Puntaje máximo: **320**. La ropa también indica el cargo: el decano va de traje con corbata, los docentes con
+corbata, el auxiliar con bata blanca y los alumnos con mochila.
+
+| Qué | Dónde |
+|---|---|
+| Cargos y puntos | `Assets/Scripts/Simulacro/CargoPersona.cs` (enum `CargoPersona`, métodos `Puntos()` y `Titulo()`) |
+| Cargo de cada persona, etiqueta flotante, texto "Ayudar a ... (Decano · 100 pts)" | `PersonaNPC.cs` (`cargo`, `Puntos`, `etiqueta`) |
+| Puntaje total y regla de éxito (al menos 3 rescates) | `GestorSimulacro.cs` (`Puntaje`, `PuntajeMaximo`, `rescatesParaExito`) |
+| Puntaje en el HUD y en los resultados | `HUDSimulacro.cs`, `PantallaResultados.cs` |
+| Construcción del Decanato y las personas nuevas | `ConstruirDecanato` y `CrearPersonas` en `Assets/Editor/GeneradorFICCT.cs` |
+
 ## Dónde está implementado cada requerimiento
 
 ### 1. Ambiente de la FICCT
 
 | Requerimiento | Implementación |
 |---|---|
-| Edificio de 4 pisos, varias aulas, laboratorio, escalera y patio | `Assets/Editor/GeneradorFICCT.cs` construye la escena `FICCT.unity`: 4 pisos con 6 aulas cada uno (`ConstruirPiso`, `ConstruirMobiliario`), el **Laboratorio** en el piso 2 (`PisoLaboratorio`, `AulaLaboratorio`), **dos escaleras** con descansos (`ConstruirEscaleras`, `Rampa`) y el **patio** con el punto de encuentro (`ConstruirTerreno`, `CrearPuntoEncuentro`). |
+| Edificio de 4 pisos, varias aulas, laboratorio, escalera y patio | `Assets/Editor/GeneradorFICCT.cs` construye la escena `FICCT.unity`: 4 pisos con 6 salas cada uno (`ConstruirPiso`, `ConstruirMobiliario`), el **Laboratorio** en el piso 2 (`PisoLaboratorio`, `AulaLaboratorio`), el **Decanato** en el piso 4 (`ConstruirDecanato`), **dos escaleras** con descansos (`ConstruirEscaleras`, `Rampa`) y el **patio** con el punto de encuentro (`ConstruirTerreno`, `CrearPuntoEncuentro`). |
 | Dos salidas, una de emergencia | Salida principal al patio (puerta doble en la fachada, planta baja) y **salida de emergencia** en el muro este de la escalera este (`ConstruirPiso`, `piso == 0`). |
 | Colisiones coherentes | Paredes, losas, barandas y escaleras con colliders; paredes invisibles sobre las barandas y un cerco alrededor del predio (`CercoLado`). `Assets/Scripts/LimiteEscenario.cs` devuelve al jugador al inicio si sale de los límites. |
 
@@ -74,7 +106,7 @@ el jugador lo guía con **E**.
 
 | Requerimiento | Implementación |
 |---|---|
-| 20 o más personas con NavMesh en distintas aulas y pisos | 22 personas con rutina (6, 5, 6 y 5 por piso), más 1 desorientada y 3 atrapadas: `CrearPersonas` en el generador. NavMesh horneado con `NavMeshSurface` (`HornearNavMesh`, guardado en `Assets/Scenes/FICCT/NavMesh-FICCT.asset`). |
+| 20 o más personas con NavMesh en distintas aulas y pisos | 22 personas con rutina (6, 5, 6 y 5 por piso), más 1 desorientada y 7 atrapadas: `CrearPersonas` en el generador. NavMesh horneado con `NavMeshSurface` (`HornearNavMesh`, guardado en `Assets/Scenes/FICCT/NavMesh-FICCT.asset`). |
 | Actividad propia antes de la alarma | `Assets/Scripts/Simulacro/PersonaNPC.cs`, corrutina `Rutina()`: camina entre puntos del pasillo y de las aulas de su piso y espera un rato en cada uno. |
 | Al sonar la alarma evacúan al punto de encuentro | `PersonaNPC.AlSonarLaAlarma()` y `Evacuar()`; `Assets/Scripts/Simulacro/PuntoEncuentro.cs` reparte lugares en el patio. |
 | Comportamientos distintos | `Assets/Scripts/Simulacro/PerfilPersona.cs`: **Rápida**, **Normal** y **Lenta** (velocidades y tiempos de reacción distintos) y rutas distintas (`rutaEvacuacion`: escalera oeste, escalera este o directo a la salida de emergencia). |
@@ -84,7 +116,7 @@ el jugador lo guía con **E**.
 
 | Requerimiento | Implementación |
 |---|---|
-| Salvar al menos 3 personas atrapadas o heridas (tecla E, te siguen) | Perfil `Atrapada` en `PersonaNPC.cs` (`QuedarAtrapada`, `Interactuar`, seguimiento en `Update`). Interacción con E: `Assets/Scripts/Simulacro/InteraccionJugador.cs` + `Interactuable.cs`. Misión: `MisionRescate.cs`. |
+| Salvar al menos 3 personas atrapadas o heridas (tecla E, te siguen) | 7 personas atrapadas, cada una con un cargo que da puntos (ver "Oficina del decano y puntaje por rescate"). Perfil `Atrapada` en `PersonaNPC.cs` (`QuedarAtrapada`, `Interactuar`, seguimiento en `Update`). Interacción con E: `Assets/Scripts/Simulacro/InteraccionJugador.cs` + `Interactuable.cs`. Misión: `MisionRescate.cs`. |
 | Al menos una misión más | Cuatro: `PulsadorAlarma.cs` + `MisionPulsador.cs`; `PuertaCortafuego.cs` + `MisionPuertaCortafuego.cs`; `MisionRevisarAula.cs`; `ValvulaGas.cs` + `CilindroGas.cs` + `MisionValvulaGas.cs`. Base común: `Mision.cs`. |
 | Pantalla de resultados con tiempo, personas salvadas, misiones y éxito o fracaso; reinicio | `Assets/Scripts/Simulacro/GestorSimulacro.cs` (cuándo y cómo termina) y `PantallaResultados.cs` (texto, botón y tecla R). |
 

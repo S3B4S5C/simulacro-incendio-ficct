@@ -12,10 +12,13 @@ public class PersonaNPC : Interactuable
     [Header("Identidad")]
     [SerializeField] string nombre = "Estudiante";
     [SerializeField] PerfilPersona perfil = PerfilPersona.Normal;
+    [Tooltip("Decano, docente, auxiliar, alumno... Rescatarla da más o menos puntos.")]
+    [SerializeField] CargoPersona cargo = CargoPersona.Alumno;
 
     [Header("Cuerpo")]
     [SerializeField] Transform cuerpo;
     [SerializeField] GameObject marcadorAyuda;   // el "!" o "?" que flota sobre la cabeza
+    [SerializeField] Transform etiqueta;         // nombre, cargo y puntos; siempre mira a la cámara
     [SerializeField] float alturaRebote = 0.1f;
     [SerializeField] float pasosPorSegundo = 3f;
     [Tooltip("Pivotes de brazos y piernas (izquierda, derecha): se balancean al caminar.")]
@@ -47,6 +50,8 @@ public class PersonaNPC : Interactuable
 
     public string Nombre => nombre;
     public PerfilPersona Perfil => perfil;
+    public CargoPersona Cargo => cargo;
+    public int Puntos => cargo.Puntos();
     public EstadoPersona Estado { get; private set; } = EstadoPersona.Rutina;
     public bool NecesitaAyuda => perfil == PerfilPersona.Desorientada || perfil == PerfilPersona.Atrapada;
     public bool FueRescatada { get; private set; }
@@ -56,8 +61,8 @@ public class PersonaNPC : Interactuable
     public static event Action<PersonaNPC> LlegoASalvo;
 
     public override string TextoAccion => Estado == EstadoPersona.Atrapada
-        ? $"Ayudar a {nombre} (está herida)"
-        : $"Guiar a {nombre} hasta la salida";
+        ? $"Ayudar a {nombre}  <color=#fc6>({cargo.Titulo()} · {Puntos} pts)</color>"
+        : $"Guiar a {nombre} hasta la salida  <color=#fc6>({cargo.Titulo()} · {Puntos} pts)</color>";
 
     public override bool PuedeInteractuar => Estado == EstadoPersona.Atrapada || Estado == EstadoPersona.Desorientada;
 
@@ -69,6 +74,10 @@ public class PersonaNPC : Interactuable
         if (marcadorAyuda != null)
         {
             marcadorAyuda.SetActive(false);
+        }
+        if (etiqueta != null)
+        {
+            etiqueta.gameObject.SetActive(false);
         }
     }
 
@@ -210,8 +219,8 @@ public class PersonaNPC : Interactuable
         proximoSeguimiento = 0f;
 
         HUDSimulacro.Mensaje(estabaHerida
-            ? $"Ayudaste a {nombre}. Te sigue: llévala al punto de encuentro."
-            : $"{nombre} estaba desorientada. Te sigue: guíala al punto de encuentro.");
+            ? $"Ayudaste a {nombre} ({cargo.Titulo()}). Te sigue: ve al punto de encuentro para sumar {Puntos} pts."
+            : $"Guías a {nombre} ({cargo.Titulo()}). Te sigue: ve al punto de encuentro para sumar {Puntos} pts.");
     }
 
     // Si el jugador llega al punto de encuentro, quien lo seguía llega con él.
@@ -281,6 +290,11 @@ public class PersonaNPC : Interactuable
 
     void Animar()
     {
+        if (etiqueta != null && etiqueta.gameObject.activeSelf && Camera.main != null)
+        {
+            // La etiqueta mira siempre a la cámara para que se lea desde cualquier lado.
+            etiqueta.rotation = Quaternion.LookRotation(etiqueta.position - Camera.main.transform.position);
+        }
         if (Estado == EstadoPersona.Atrapada)
         {
             return;
@@ -361,6 +375,10 @@ public class PersonaNPC : Interactuable
         if (marcadorAyuda != null)
         {
             marcadorAyuda.SetActive(mostrar);
+        }
+        if (etiqueta != null)
+        {
+            etiqueta.gameObject.SetActive(mostrar);
         }
     }
 }

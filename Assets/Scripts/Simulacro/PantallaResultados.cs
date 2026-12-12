@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -26,9 +27,14 @@ public class PantallaResultados : MonoBehaviour
         }
     }
 
-    public void Mostrar(bool exito, string motivo, float segundos, int salvadas, int necesitabanAyuda,
-        int aSalvo, int totalPersonas, Mision[] misiones)
+    public void Mostrar(bool exito, string motivo, float segundos, PersonaNPC[] personas, Mision[] misiones)
     {
+        PersonaNPC[] necesitaban = personas.Where(p => p.NecesitaAyuda).OrderByDescending(p => p.Puntos).ToArray();
+        PersonaNPC[] rescatadas = necesitaban.Where(p => p.FueRescatada).ToArray();
+        int puntaje = rescatadas.Sum(p => p.Puntos);
+        int maximo = necesitaban.Sum(p => p.Puntos);
+        int aSalvo = personas.Count(p => p.EstaASalvo);
+
         if (hud != null)
         {
             hud.SetActive(false);
@@ -57,8 +63,12 @@ public class PantallaResultados : MonoBehaviour
         texto.AppendLine(motivo);
         texto.AppendLine();
         texto.AppendLine($"Tiempo de evacuación: <b>{minutos:00}:{resto:00}</b>");
-        texto.AppendLine($"Personas salvadas por ti: <b>{salvadas}/{necesitabanAyuda}</b>");
-        texto.AppendLine($"Personas en el punto de encuentro: <b>{aSalvo}/{totalPersonas}</b>");
+        texto.AppendLine($"Puntaje: <b><color=#fc6>{puntaje}</color> / {maximo}</b>");
+        texto.AppendLine($"Personas salvadas por ti: <b>{rescatadas.Length}/{necesitaban.Length}</b>" +
+                         (rescatadas.Length > 0
+                             ? "  <size=75%><color=#ccc>(" + string.Join(", ", rescatadas.Select(p => $"{p.Nombre} +{p.Puntos}")) + ")</color></size>"
+                             : ""));
+        texto.AppendLine($"Personas en el punto de encuentro: <b>{aSalvo}/{personas.Length}</b>");
         texto.AppendLine($"Misiones cumplidas: <b>{cumplidas}/{misiones.Length}</b>");
         texto.Append(lista);
         texto.AppendLine();

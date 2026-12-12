@@ -86,7 +86,7 @@ public class HUDSimulacro : MonoBehaviour
     {
         if (persona.FueRescatada)
         {
-            Mensaje($"{persona.Nombre} llegó a salvo al punto de encuentro. ¡Bien hecho!");
+            Mensaje($"{persona.Nombre} ({persona.Cargo.Titulo()}) llegó a salvo al punto de encuentro. <color=#fc6>+{persona.Puntos} pts</color>");
         }
     }
 
@@ -191,7 +191,7 @@ public class HUDSimulacro : MonoBehaviour
             return;
         }
         constructor.Clear();
-        constructor.AppendLine("<b>Misiones</b>");
+        constructor.AppendLine($"<b>Misiones</b>      <color=#fc6>Puntaje: {simulacro.Puntaje} / {simulacro.PuntajeMaximo}</color>");
         foreach (Mision mision in simulacro.Misiones)
         {
             string marca = mision.Cumplida ? "<color=#5f5>[OK]</color>" : "[  ]";

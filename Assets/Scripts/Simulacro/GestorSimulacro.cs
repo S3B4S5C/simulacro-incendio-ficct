@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
 // Decide cuándo termina el simulacro y con qué resultado:
-// - éxito: el jugador llega vivo al punto de encuentro y rescató a todas las personas atrapadas;
-// - fracaso: el jugador muere, se acaba el tiempo o deja a alguien atrapado.
+// - éxito: el jugador llega vivo al punto de encuentro y rescató al menos a 3 personas;
+// - fracaso: el jugador muere, se acaba el tiempo o llega con menos rescates.
+// Además lleva el puntaje: cada persona rescatada suma puntos según su cargo (el decano, 100).
 public class GestorSimulacro : MonoBehaviour
 {
     public static GestorSimulacro Instancia { get; private set; }
@@ -13,12 +15,23 @@ public class GestorSimulacro : MonoBehaviour
     [SerializeField] PantallaResultados resultados;
     [Tooltip("Segundos desde la alarma hasta que el edificio se vuelve inhabitable.")]
     [SerializeField] float segundosLimite = 300f;
+    [Tooltip("Personas que hay que rescatar como mínimo para que el simulacro sea un éxito.")]
+    [SerializeField] int rescatesParaExito = 3;
 
     PersonaNPC[] personas;
 
     public bool Terminado { get; private set; }
     public Mision[] Misiones { get; private set; }
     public float SegundosLimite => segundosLimite;
+    public int RescatesParaExito => rescatesParaExito;
+
+    // Personas que necesitaban ayuda y el jugador llevó al punto de encuentro.
+    public IEnumerable<PersonaNPC> Rescatadas => personas == null
+        ? Enumerable.Empty<PersonaNPC>()
+        : personas.Where(p => p.NecesitaAyuda && p.FueRescatada);
+
+    public int Puntaje => Rescatadas.Sum(p => p.Puntos);
+    public int PuntajeMaximo => personas == null ? 0 : personas.Where(p => p.NecesitaAyuda).Sum(p => p.Puntos);
 
     public float SegundosRestantes
     {
@@ -81,11 +94,24 @@ public class GestorSimulacro : MonoBehaviour
             persona.LlegarConElJugador();
         }
 
-        MisionRescate rescate = Misiones.OfType<MisionRescate>().FirstOrDefault();
-        bool exito = rescate == null || rescate.Cumplida;
-        string motivo = exito
-            ? "Llegaste vivo al punto de encuentro y nadie quedó atrapado en el edificio."
-            : $"Llegaste al punto de encuentro, pero quedaron personas atrapadas ({rescate.Rescatadas}/{rescate.Total} rescatadas).";
+        int rescatadas = Rescatadas.Count();
+        int necesitaban = personas.Count(p => p.NecesitaAyuda);
+        bool exito = rescatadas >= Mathf.Min(rescatesParaExito, necesitaban);
+        string motivo;
+        if (!exito)
+        {
+            motivo = $"Llegaste al punto de encuentro, pero solo rescataste a {rescatadas} " +
+                     $"(hacían falta al menos {rescatesParaExito}).";
+        }
+        else if (rescatadas == necesitaban)
+        {
+            motivo = "Llegaste vivo al punto de encuentro y nadie quedó atrapado en el edificio.";
+        }
+        else
+        {
+            motivo = $"Llegaste vivo al punto de encuentro con {rescatadas} personas rescatadas, " +
+                     $"pero {necesitaban - rescatadas} quedaron en el edificio.";
+        }
         Terminar(exito, motivo);
     }
 
@@ -108,11 +134,7 @@ public class GestorSimulacro : MonoBehaviour
         GestorEmergencia gestor = GestorEmergencia.Instancia;
         float tiempo = gestor != null && gestor.HayEmergencia ? gestor.SegundosDesdeAlarma : 0f;
 
-        int necesitabanAyuda = personas.Count(p => p.NecesitaAyuda);
-        int salvadas = personas.Count(p => p.NecesitaAyuda && p.FueRescatada);
-        int aSalvo = personas.Count(p => p.EstaASalvo);
-
-        resultados.Mostrar(exito, motivo, tiempo, salvadas, necesitabanAyuda, aSalvo, personas.Length, Misiones);
+        resultados.Mostrar(exito, motivo, tiempo, personas, Misiones);
         Time.timeScale = 0f;
     }
 }

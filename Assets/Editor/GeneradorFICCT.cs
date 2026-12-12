@@ -33,6 +33,8 @@ public static class GeneradorFICCT
     const float XOeste = -6f;     // escalera oeste: x de -6 a 0
     const float XEste = 42f;      // escalera este: x de 36 a 42
     const int PisoLaboratorio = 1, AulaLaboratorio = 3;
+    const int PisoDecanato = 3, AulaDecanato = 0;   // oficina del decano: piso 4, donde estaba el Aula 4-1
+    const float ZDespacho = 6.5f;                   // pared entre la secretaría y el despacho
 
     const string RutaEscena = "Assets/Scenes/FICCT.unity";
     const string CarpetaMateriales = "Assets/Materiales/FICCT";
@@ -45,7 +47,8 @@ public static class GeneradorFICCT
         matPatio, matPasto, matEncuentro, matLamparaOn, matLamparaOff, matMarco, matEscombros, matExtintor,
         matNegro, matPulsador, matPuerta, matSenal, matHumo, matTronco, matCopa, matPC, matPeligro,
         matVidrio, matPiel, matPantalon, matCarton, matBasurero, matQuemado, matCilindroGas,
-        matChispa, matVapor, matHumoNegro, matBolaFuego;
+        matChispa, matVapor, matHumoNegro, matBolaFuego,
+        matParquet, matAlfombra, matTraje, matCorbata, matBata, matSofa, matPlanta;
     static Material[] matPersonas;
     static AudioClip sonidoGolpe;
 
@@ -169,6 +172,14 @@ public static class GeneradorFICCT
         matBasurero = Mat("Basurero", new Color(0.12f, 0.36f, 0.62f), 0.5f);
         matQuemado = Mat("Quemado", new Color(0.09f, 0.08f, 0.07f), 0.05f, null, "Concreto", 1f);
         matCilindroGas = Mat("CilindroGas", new Color(0.1f, 0.42f, 0.2f), 0.6f);
+        // Oficina del decano y ropa según el cargo.
+        matParquet = Mat("Parquet", new Color(1f, 0.93f, 0.84f), 0.45f, null, "Madera", 1.2f);
+        matAlfombra = Mat("Alfombra", new Color(0.45f, 0.08f, 0.1f), 0.02f);
+        matTraje = Mat("Traje", new Color(0.12f, 0.14f, 0.22f), 0.25f);
+        matCorbata = Mat("Corbata", new Color(0.7f, 0.08f, 0.1f), 0.4f);
+        matBata = Mat("Bata", new Color(0.95f, 0.96f, 0.97f), 0.2f);
+        matSofa = Mat("Sofa", new Color(0.2f, 0.12f, 0.08f), 0.35f);
+        matPlanta = Mat("Planta", new Color(0.18f, 0.5f, 0.2f), 0.1f);
 
         // Partículas: copias de los materiales de la clase con colores HDR (brillan con el bloom).
         Material fuego = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/Mat_Fuego.mat");
@@ -373,7 +384,7 @@ public static class GeneradorFICCT
         for (int aula = 0; aula < AulasPorPiso; aula++)
         {
             lista.Add(Punto($"Pasillo{aula}", puntos, new Vector3(aula * Modulo + 3f, y, 1.5f)));
-            if (piso == PisoLaboratorio && aula == AulaLaboratorio)
+            if ((piso == PisoLaboratorio && aula == AulaLaboratorio) || (piso == PisoDecanato && aula == AulaDecanato))
             {
                 continue;
             }
@@ -507,6 +518,11 @@ public static class GeneradorFICCT
                     }
                     continue;
                 }
+                if (piso == PisoDecanato && aula == AulaDecanato)
+                {
+                    ConstruirDecanato(sala, x, y);
+                    continue;
+                }
                 // Aula: pizarra, escritorio del docente y pupitres.
                 Caja("Pizarra", sala, new Vector3(x + 5.88f, y + 1.6f, 6.5f), new Vector3(0.05f, 1.2f, 3f), matPizarra, false);
                 Caja("Escritorio", sala, new Vector3(x + 4.4f, y + 0.4f, 4.3f), new Vector3(1.4f, 0.8f, 0.7f), matPupitre);
@@ -521,6 +537,61 @@ public static class GeneradorFICCT
         }
     }
 
+    // Oficina del decano: una secretaría junto al pasillo y, detrás de una pared con puerta,
+    // el despacho del Ing. Peinado (escritorio, sillón, biblioteca, bandera y alfombra).
+    static void ConstruirDecanato(Transform sala, float x, float y)
+    {
+        // Piso de parquet sobre la losa (solo se ve: la losa ya tiene colisión).
+        CajaMinMax("Parquet", sala, new Vector3(x + 0.1f, y, FinPasillo + 0.1f), new Vector3(x + Modulo - 0.1f, y + 0.012f, FondoAulas - 0.1f), matParquet, false);
+
+        // Pared de la secretaría al despacho, con una puerta del lado este.
+        ParedX("ParedDespacho", sala, ZDespacho, x, x + Modulo, y, AltoPiso, matPared, (x + 4.4f, x + 5.6f, 2.3f));
+        MarcoPuerta(sala, new Vector3(x + 5f, y, ZDespacho), 1.2f, 2.3f, false);
+        Texto(sala, "DESPACHO DEL DECANO", new Vector3(x + 5f, y + 2.55f, ZDespacho - 0.12f), Quaternion.identity, 1.1f, Color.black, 2.4f);
+
+        // Secretaría: escritorio con computadora, sofá de espera y una planta.
+        CajaMinMax("EscritorioSecretaria", sala, new Vector3(x + 1.4f, y, 5.35f), new Vector3(x + 3.0f, y + 0.78f, 6.05f), matPuerta);
+        Caja("PC", sala, new Vector3(x + 2.2f, y + 1.03f, 5.85f), new Vector3(0.5f, 0.45f, 0.06f), matPC, false);
+        CajaMinMax("SofaAsiento", sala, new Vector3(x + 5.25f, y, 3.4f), new Vector3(x + 5.85f, y + 0.45f, 5.3f), matSofa);
+        CajaMinMax("SofaRespaldo", sala, new Vector3(x + 5.7f, y + 0.45f, 3.4f), new Vector3(x + 5.88f, y + 0.95f, 5.3f), matSofa, false);
+        Primitivo(PrimitiveType.Cylinder, "Maceta", sala, new Vector3(x + 0.45f, y + 0.25f, 4.3f), new Vector3(0.4f, 0.25f, 0.4f), matCarton, true);
+        Primitivo(PrimitiveType.Sphere, "Planta", sala, new Vector3(x + 0.45f, y + 0.9f, 4.3f), new Vector3(0.7f, 0.9f, 0.7f), matPlanta, false);
+
+        // Despacho: alfombra, escritorio grande, sillón, biblioteca, cuadro y bandera.
+        CajaMinMax("Alfombra", sala, new Vector3(x + 1.0f, y + 0.012f, 7.3f), new Vector3(x + 5.0f, y + 0.025f, 10.4f), matAlfombra, false);
+        CajaMinMax("EscritorioDecano", sala, new Vector3(x + 1.9f, y, 8.8f), new Vector3(x + 4.1f, y + 0.8f, 9.8f), matPuerta);
+        Caja("Monitor", sala, new Vector3(x + 3.3f, y + 1.06f, 9.55f), new Vector3(0.6f, 0.45f, 0.05f), matPC, false);
+        Caja("Carpetas", sala, new Vector3(x + 2.3f, y + 0.86f, 9.2f), new Vector3(0.35f, 0.12f, 0.45f), matPeligro, false);
+        Caja("PlacaNombre", sala, new Vector3(x + 3f, y + 0.6f, 8.78f), new Vector3(1.3f, 0.22f, 0.02f), matNegro, false);
+        Texto(sala, "Ing. Peinado · DECANO", new Vector3(x + 3f, y + 0.6f, 8.765f), Quaternion.identity, 0.9f, new Color(1f, 0.85f, 0.4f), 1.25f);
+        CajaMinMax("SillonAsiento", sala, new Vector3(x + 2.65f, y, 10.05f), new Vector3(x + 3.35f, y + 0.5f, 10.65f), matSofa);
+        CajaMinMax("SillonRespaldo", sala, new Vector3(x + 2.65f, y + 0.5f, 10.55f), new Vector3(x + 3.35f, y + 1.3f, 10.7f), matSofa, false);
+
+        CajaMinMax("Biblioteca", sala, new Vector3(x + 5.45f, y, 7.0f), new Vector3(x + 5.9f, y + 2.2f, 10.6f), matPuerta);
+        var azar = new System.Random(7);
+        for (int estante = 0; estante < 4; estante++)
+        {
+            for (float z = 7.15f; z < 10.4f; z += 0.32f)
+            {
+                float alto = 0.28f + (float)azar.NextDouble() * 0.12f;
+                Material color = matPersonas[azar.Next(matPersonas.Length)];
+                CajaMinMax("Libros", sala, new Vector3(x + 5.38f, y + 0.12f + estante * 0.52f, z),
+                    new Vector3(x + 5.46f, y + 0.12f + estante * 0.52f + alto, z + 0.26f), color, false);
+            }
+        }
+
+        Caja("Cuadro", sala, new Vector3(x + 0.12f, y + 1.7f, 8.6f), new Vector3(0.04f, 0.8f, 1.2f), matMarco, false);
+        Caja("Lienzo", sala, new Vector3(x + 0.15f, y + 1.7f, 8.6f), new Vector3(0.02f, 0.65f, 1.05f), matCopa, false);
+
+        // Bandera de Bolivia en un mástil, en la esquina.
+        Primitivo(PrimitiveType.Cylinder, "Mastil", sala, new Vector3(x + 0.6f, y + 1.1f, 10.4f), new Vector3(0.05f, 1.1f, 0.05f), matNegro, true);
+        Material[] franjas = { Mat("BanderaRojo", new Color(0.85f, 0.1f, 0.1f)), Mat("BanderaAmarillo", new Color(0.98f, 0.82f, 0.1f)), Mat("BanderaVerde", new Color(0.05f, 0.55f, 0.2f)) };
+        for (int i = 0; i < 3; i++)
+        {
+            Caja("Bandera", sala, new Vector3(x + 1.0f, y + 2.0f - i * 0.17f, 10.4f), new Vector3(0.75f, 0.17f, 0.02f), franjas[i], false);
+        }
+    }
+
     static void ConstruirIluminacion()
     {
         Transform raiz = Grupo("Iluminacion", raizEstatica);
@@ -529,6 +600,14 @@ public static class GeneradorFICCT
             float y = piso * AltoPiso + AltoPiso - 0.3f;
             for (int aula = 0; aula < AulasPorPiso; aula++)
             {
+                if (piso == PisoDecanato && aula == AulaDecanato)
+                {
+                    // Decanato: una luz en la secretaría y otra en el despacho.
+                    LuzNormal(raiz, new Vector3(aula * Modulo + 3f, y, 4.8f), 5.5f, 1.4f);
+                    LuzNormal(raiz, new Vector3(aula * Modulo + 3f, y, 8.8f), 6.5f, 2f);
+                    LuzNormal(raiz, new Vector3(aula * Modulo + 3f, y, 1.5f), 6f, 1.3f);
+                    continue;
+                }
                 LuzNormal(raiz, new Vector3(aula * Modulo + 3f, y, 7f), 9f, 2.2f);
                 LuzNormal(raiz, new Vector3(aula * Modulo + 3f, y, 1.5f), 6f, 1.3f);
             }
@@ -578,7 +657,9 @@ public static class GeneradorFICCT
             float y = piso * AltoPiso;
             for (int aula = 0; aula < AulasPorPiso; aula++)
             {
-                string nombre = piso == PisoLaboratorio && aula == AulaLaboratorio ? "LABORATORIO" : $"Aula {piso + 1}-{aula + 1}";
+                string nombre = piso == PisoLaboratorio && aula == AulaLaboratorio ? "LABORATORIO"
+                    : piso == PisoDecanato && aula == AulaDecanato ? "DECANATO"
+                    : $"Aula {piso + 1}-{aula + 1}";
                 Texto(raiz, nombre, new Vector3(aula * Modulo + 1.3f, y + 2.55f, FinPasillo - 0.12f), Quaternion.identity, 1.6f, Color.black, 2.2f);
             }
             foreach (float x in new[] { -3f, 39f })
@@ -927,7 +1008,9 @@ public static class GeneradorFICCT
             "y se propagará por el edificio: humo, fuego, un derrumbe y un cilindro de gas.\n\n" +
             "<b><color=#fc6>Tus misiones</color></b>\n" +
             "•  Da la alarma con un pulsador antes de que salte la automática.\n" +
-            "•  Rescata a las personas heridas <color=#f55>(!)</color> y guía a la desorientada <color=#fd3>(?)</color>.\n" +
+            "•  Rescata a las personas heridas <color=#f55>(!)</color> y guía a la desorientada <color=#fd3>(?)</color>: al menos 3.\n" +
+            "    Cada rescate suma puntos según el cargo: <color=#fc6>Decano 100</color> (Ing. Peinado, en el Decanato del piso 4), " +
+            "Docente 50, Aux. de laboratorio 30, Administrativo 20, Alumno 10.\n" +
             "•  Cierra la puerta cortafuego y la llave de gas del laboratorio.\n" +
             "•  Revisa que el Aula 4-3 quede vacía y llega vivo al punto de encuentro del patio.\n\n" +
             "<b><color=#fc6>Controles</color></b>\n" +
@@ -1425,7 +1508,7 @@ public static class GeneradorFICCT
             float y = piso * AltoPiso;
             for (int aula = 0; aula < AulasPorPiso; aula++)
             {
-                if (piso == PisoLaboratorio && aula == AulaLaboratorio)
+                if ((piso == PisoLaboratorio && aula == AulaLaboratorio) || (piso == PisoDecanato && aula == AulaDecanato))
                 {
                     continue;
                 }
@@ -1442,6 +1525,11 @@ public static class GeneradorFICCT
                 Basurero(raiz, new Vector3(x + A() * 0.5f, y, FinPasillo - 0.45f));
             }
         }
+
+        // Sillas de visita frente al escritorio del decano.
+        float xDec = AulaDecanato * Modulo, yDec = PisoDecanato * AltoPiso;
+        Silla(raiz, new Vector3(xDec + 2.4f, yDec, 8.25f), 8f);
+        Silla(raiz, new Vector3(xDec + 3.6f, yDec, 8.25f), -6f);
 
         // Cajas apiladas en el pasillo del piso 2, cerca del laboratorio (la explosión las lanza).
         float p2 = 1 * AltoPiso;
@@ -1822,19 +1910,29 @@ public static class GeneradorFICCT
 
         // Persona desorientada: con la alarma se queda quieta hasta que la guían.
         CrearPersona(raiz, "Don Ramiro", PerfilPersona.Desorientada, new Vector3(33f, 2 * AltoPiso, 1.5f), matPersonas[5],
-            puntosRutina[2].Where(p => p.position.x > 24f).ToArray(), new Transform[0], 0.9f, 1.8f, 1f);
+            puntosRutina[2].Where(p => p.position.x > 24f).ToArray(), new Transform[0], 0.9f, 1.8f, 1f, CargoPersona.Administrativo);
 
-        // Personas atrapadas o heridas: esperan ayuda (tecla E).
-        CrearPersona(raiz, "Ing. Rocío", PerfilPersona.Atrapada, new Vector3(4 * Modulo + 1.2f, 3 * AltoPiso, 9.6f), matPersonas[6],
-            new Transform[0], new Transform[0], 1f, 3f, 0f);
-        CrearPersona(raiz, "Tomás", PerfilPersona.Atrapada, new Vector3(1 * Modulo + 1.2f, 1 * AltoPiso, 9.6f), matPersonas[2],
-            new Transform[0], new Transform[0], 1f, 3f, 0f);
-        CrearPersona(raiz, "Elena", PerfilPersona.Atrapada, new Vector3(5 * Modulo + 1.2f, 0, 9.6f), matPersonas[4],
-            new Transform[0], new Transform[0], 1f, 3f, 0f);
+        // Personas atrapadas o heridas: esperan ayuda (tecla E). Cada una da puntos según su cargo.
+        var nadie = new Transform[0];
+        void Atrapada(string nombre, CargoPersona cargo, Vector3 posicion, Material material, float? giro = null) =>
+            CrearPersona(raiz, nombre, PerfilPersona.Atrapada, posicion, material, nadie, nadie, 1f, 3f, 0f, cargo, giro);
+
+        // El decano, en su despacho del piso 4: tendido entre la puerta y el escritorio.
+        Atrapada("Ing. Peinado", CargoPersona.Decano, new Vector3(AulaDecanato * Modulo + 1.0f, PisoDecanato * AltoPiso, 7.3f), matTraje, 90f);
+        // Docentes.
+        Atrapada("Ing. Rocío", CargoPersona.Docente, new Vector3(4 * Modulo + 1.2f, 3 * AltoPiso, 9.6f), matPersonas[6]);
+        Atrapada("Ing. Braulio", CargoPersona.Docente, new Vector3(5 * Modulo + 1.2f, 2 * AltoPiso, 9.6f), matPersonas[3]);
+        Atrapada("Ing. Miranda", CargoPersona.Docente, new Vector3(5 * Modulo + 1.2f, 1 * AltoPiso, 9.6f), matPersonas[1]);
+        // Auxiliar del laboratorio: se refugió en el aula de al lado (Aula 2-3).
+        Atrapada("Aux. Marcelo", CargoPersona.AuxiliarLaboratorio, new Vector3(2 * Modulo + 1.2f, 1 * AltoPiso, 9.6f), matBata);
+        // Alumnos.
+        Atrapada("Tomás", CargoPersona.Alumno, new Vector3(1 * Modulo + 1.2f, 1 * AltoPiso, 9.6f), matPersonas[2]);
+        Atrapada("Elena", CargoPersona.Alumno, new Vector3(5 * Modulo + 1.2f, 0, 9.6f), matPersonas[4]);
     }
 
     static void CrearPersona(Transform padre, string nombre, PerfilPersona perfil, Vector3 posicion, Material material,
-        Transform[] rutina, Transform[] rutaEvacuacion, float velocidadRutina, float velocidadEvacuacion, float reaccion)
+        Transform[] rutina, Transform[] rutaEvacuacion, float velocidadRutina, float velocidadEvacuacion, float reaccion,
+        CargoPersona cargo = CargoPersona.Alumno, float? giro = null)
     {
         if (NavMesh.SamplePosition(posicion, out NavMeshHit hit, 2f, NavMesh.AllAreas))
         {
@@ -1848,7 +1946,7 @@ public static class GeneradorFICCT
         GameObject go = new GameObject($"Persona_{nombre}_{perfil}");
         go.transform.SetParent(padre, false);
         go.transform.position = posicion;
-        go.transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+        go.transform.rotation = Quaternion.Euler(0, giro ?? Random.Range(0f, 360f), 0);
 
         NavMeshAgent agente = go.AddComponent<NavMeshAgent>();
         agente.radius = 0.3f;
@@ -1871,7 +1969,19 @@ public static class GeneradorFICCT
         Primitivo(PrimitiveType.Sphere, "Ojo", cuerpo, new Vector3(-0.055f, 1.73f, 0.12f), Vector3.one * 0.045f, matNegro, false);
         Primitivo(PrimitiveType.Sphere, "Ojo", cuerpo, new Vector3(0.055f, 1.73f, 0.12f), Vector3.one * 0.045f, matNegro, false);
         Primitivo(PrimitiveType.Sphere, "Pelo", cuerpo, new Vector3(0, 1.78f, -0.02f), new Vector3(0.28f, 0.2f, 0.28f), matNegro, false);
-        Caja("Mochila", cuerpo, new Vector3(0, 1.2f, -0.22f), new Vector3(0.34f, 0.42f, 0.14f), matNegro, false);
+        // La ropa dice el cargo: mochila los alumnos, corbata el decano y los docentes, bata el auxiliar.
+        if (cargo == CargoPersona.Alumno)
+        {
+            Caja("Mochila", cuerpo, new Vector3(0, 1.2f, -0.22f), new Vector3(0.34f, 0.42f, 0.14f), matNegro, false);
+        }
+        if (cargo == CargoPersona.Decano || cargo == CargoPersona.Docente)
+        {
+            Caja("Corbata", cuerpo, new Vector3(0, 1.3f, 0.175f), new Vector3(0.07f, 0.34f, 0.03f), matCorbata, false);
+        }
+        if (cargo == CargoPersona.AuxiliarLaboratorio)
+        {
+            Primitivo(PrimitiveType.Cylinder, "FaldonBata", cuerpo, new Vector3(0, 0.72f, 0), new Vector3(0.44f, 0.16f, 0.34f), matBata, false);
+        }
         Transform[] piernas = new Transform[2];
         Transform[] brazos = new Transform[2];
         for (int lado = 0; lado < 2; lado++)
@@ -1900,9 +2010,24 @@ public static class GeneradorFICCT
                 herida ? new Color(1f, 0.2f, 0.15f) : new Color(1f, 0.85f, 0.1f), 1f);
         }
 
+        // Etiqueta con nombre, cargo y puntos sobre la cabeza (solo de quien necesita ayuda).
+        Transform etiqueta = null;
+        if (marcador != null)
+        {
+            etiqueta = new GameObject("Etiqueta").transform;
+            etiqueta.SetParent(go.transform, false);
+            etiqueta.localPosition = new Vector3(0, 3.05f, 0);
+            etiqueta.rotation = Quaternion.identity;
+            Color colorCargo = cargo == CargoPersona.Decano ? new Color(1f, 0.8f, 0.25f) : Color.white;
+            Texto(etiqueta, $"<b>{nombre}</b>\n<size=70%>{cargo.Titulo()} · {cargo.Puntos()} pts</size>",
+                etiqueta.position, Quaternion.identity, 3f, colorCargo, 4f);
+        }
+
         PersonaNPC persona = go.AddComponent<PersonaNPC>();
         Set(persona, "nombre", nombre);
         Set(persona, "perfil", perfil);
+        Set(persona, "cargo", cargo);
+        Set(persona, "etiqueta", etiqueta);
         Set(persona, "cuerpo", cuerpo);
         Set(persona, "marcadorAyuda", marcador);
         Set(persona, "brazos", brazos);
