@@ -3,6 +3,8 @@ using UnityEngine.InputSystem;
 
 // Mueve al jugador en primera persona con CharacterController e Input Actions.
 // Con C (o Ctrl izquierdo) se agacha: el humo hace menos daño cerca del suelo.
+// Correr gasta aliento (más rápido en el humo); sin aliento solo puede caminar.
+// Al chocar con objetos con Rigidbody (sillas, basureros, cajas) los empuja.
 [RequireComponent(typeof(CharacterController))]
 public class ControladorPrimeraPersona : MonoBehaviour
 {
@@ -27,6 +29,16 @@ public class ControladorPrimeraPersona : MonoBehaviour
     [SerializeField] float alturaCamaraAgachado = 0.8f;
     [SerializeField] float velocidadTransicion = 8f;
 
+    [Header("Aliento para correr")]
+    [SerializeField] float alientoMaximo = 100f;
+    [SerializeField] float gastoCorriendo = 16f;      // por segundo
+    [SerializeField] float recuperacion = 12f;        // por segundo, sin correr
+    [Tooltip("En el humo se gasta más y se recupera menos.")]
+    [SerializeField] float factorHumo = 1.8f;
+
+    [Header("Empujar objetos")]
+    [SerializeField] float fuerzaEmpuje = 120f;
+
     CharacterController controlador;
     float velocidadVertical;
     float giroVertical;
@@ -35,8 +47,17 @@ public class ControladorPrimeraPersona : MonoBehaviour
     float alturaCamaraDePie;
     float alturaActual;
 
+    SaludJugador salud;
+    float aliento;
+    bool agotado;   // se quedó sin aliento: no corre hasta recuperar un poco
+
     // Otros scripts (la salud en el humo) preguntan si el jugador va agachado.
     public bool Agachado { get; private set; }
+    public bool Corriendo { get; private set; }
+    public bool EnSuelo => controlador.isGrounded;
+    public float VelocidadHorizontal { get; private set; }
+    public float AlientoNormalizado => aliento / alientoMaximo;
+    public bool Agotado => agotado;
 
     void Awake()
     {
@@ -44,6 +65,8 @@ public class ControladorPrimeraPersona : MonoBehaviour
         alturaDePie = controlador.height;
         alturaActual = alturaDePie;
         alturaCamaraDePie = camara.localPosition.y;
+        salud = GetComponent<SaludJugador>();
+        aliento = alientoMaximo;
     }
 
     void OnEnable()
@@ -63,6 +86,11 @@ public class ControladorPrimeraPersona : MonoBehaviour
 
     void Update()
     {
+        // En pausa (o en la pantalla de inicio) no se mira ni se mueve.
+        if (Time.timeScale == 0f)
+        {
+            return;
+        }
         Mirar();
         Agacharse();
         Mover();
@@ -113,7 +141,11 @@ public class ControladorPrimeraPersona : MonoBehaviour
     void Mover()
     {
         Vector2 entrada = accionMover.action.ReadValue<Vector2>();
-        float velocidad = accionCorrer.action.IsPressed() ? velocidadCorrer : velocidadCaminar;
+        bool seMueve = entrada.sqrMagnitude > 0.01f;
+        Corriendo = accionCorrer.action.IsPressed() && seMueve && !Agachado && !agotado;
+        ActualizarAliento();
+
+        float velocidad = Corriendo ? velocidadCorrer : velocidadCaminar;
         if (Agachado)
         {
             velocidad = velocidadAgachado;
@@ -131,7 +163,49 @@ public class ControladorPrimeraPersona : MonoBehaviour
         velocidadVertical += gravedad * Time.deltaTime;
         movimiento.y = velocidadVertical;
 
+        Vector3 antes = transform.position;
         controlador.Move(movimiento * Time.deltaTime);
+        Vector3 recorrido = transform.position - antes;
+        recorrido.y = 0f;
+        VelocidadHorizontal = recorrido.magnitude / Time.deltaTime;
+    }
+
+    void ActualizarAliento()
+    {
+        bool enHumo = salud != null && salud.EnHumo;
+        if (Corriendo)
+        {
+            aliento -= gastoCorriendo * (enHumo ? factorHumo : 1f) * Time.deltaTime;
+            if (aliento <= 0f)
+            {
+                aliento = 0f;
+                agotado = true;
+                Corriendo = false;
+                HUDSimulacro.Mensaje("Te quedaste sin aliento. Camina un momento para recuperarlo.", 2.5f);
+            }
+        }
+        else
+        {
+            aliento += recuperacion / (enHumo ? factorHumo * 1.5f : 1f) * Time.deltaTime;
+            aliento = Mathf.Min(aliento, alientoMaximo);
+            if (agotado && aliento > alientoMaximo * 0.3f)
+            {
+                agotado = false;
+            }
+        }
+    }
+
+    // Unity la llama cuando el CharacterController choca con algo al moverse.
+    // Si es un objeto con física, lo empuja en la dirección en que camina el jugador.
+    void OnControllerColliderHit(ControllerColliderHit golpe)
+    {
+        Rigidbody cuerpo = golpe.collider.attachedRigidbody;
+        if (cuerpo == null || cuerpo.isKinematic || golpe.moveDirection.y < -0.3f)
+        {
+            return;
+        }
+        Vector3 empuje = new Vector3(golpe.moveDirection.x, 0f, golpe.moveDirection.z);
+        cuerpo.AddForceAtPosition(empuje * fuerzaEmpuje, golpe.point, ForceMode.Force);
     }
 
     // CharacterController impide mover al jugador directamente: se apaga, se mueve y se enciende.

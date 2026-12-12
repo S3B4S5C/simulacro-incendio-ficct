@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 // Al empezar la emergencia se cortan las luces normales y quedan solo las de emergencia,
@@ -16,7 +17,14 @@ public class LucesAlarma : MonoBehaviour
     [SerializeField] Renderer[] lamparas;
     [SerializeField] Material materialLamparaApagada;
 
+    [Header("Balizas (opcional): brillan al ritmo de las luces rojas")]
+    [SerializeField] Renderer[] balizas;
+    [SerializeField] Color colorBaliza = new Color(1f, 0.1f, 0.05f);
+    [SerializeField] float brilloBaliza = 6f;
+
     bool activas;
+    MaterialPropertyBlock bloque;
+    static readonly int idEmision = Shader.PropertyToID("_EmissionColor");
 
     void Awake()
     {
@@ -37,14 +45,22 @@ public class LucesAlarma : MonoBehaviour
         RenderSettings.ambientIntensity = intensidadCieloEmergencia;
         DynamicGI.UpdateEnvironment();
 
-        // Corte de energía: se apagan las luces de aulas y pasillos.
-        if (lucesNormales != null)
+        foreach (Light luz in luces)
         {
-            foreach (Light luz in lucesNormales)
-            {
-                luz.enabled = false;
-            }
+            luz.enabled = true;
         }
+        StartCoroutine(CorteDeEnergia());
+    }
+
+    // Antes de apagarse, las luces normales parpadean un momento, como en un corte real.
+    IEnumerator CorteDeEnergia()
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            CambiarLucesNormales(i % 2 == 1);
+            yield return new WaitForSeconds(Random.Range(0.05f, 0.18f));
+        }
+        CambiarLucesNormales(false);
         if (lamparas != null && materialLamparaApagada != null)
         {
             foreach (Renderer lampara in lamparas)
@@ -52,10 +68,17 @@ public class LucesAlarma : MonoBehaviour
                 lampara.sharedMaterial = materialLamparaApagada;
             }
         }
+    }
 
-        foreach (Light luz in luces)
+    void CambiarLucesNormales(bool encendidas)
+    {
+        if (lucesNormales == null)
         {
-            luz.enabled = true;
+            return;
+        }
+        foreach (Light luz in lucesNormales)
+        {
+            luz.enabled = encendidas;
         }
     }
 
@@ -70,6 +93,17 @@ public class LucesAlarma : MonoBehaviour
         foreach (Light luz in luces)
         {
             luz.intensity = latido * intensidadMaxima;
+        }
+
+        // La pieza de la baliza brilla (y con el bloom deja un halo rojo).
+        if (balizas != null && balizas.Length > 0)
+        {
+            bloque ??= new MaterialPropertyBlock();
+            bloque.SetColor(idEmision, colorBaliza * (0.15f + latido * brilloBaliza));
+            foreach (Renderer baliza in balizas)
+            {
+                baliza.SetPropertyBlock(bloque);
+            }
         }
     }
 }

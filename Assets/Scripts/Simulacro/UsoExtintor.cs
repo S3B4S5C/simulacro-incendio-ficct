@@ -16,8 +16,11 @@ public class UsoExtintor : MonoBehaviour
     [SerializeField] float alcance = 5f;
     [SerializeField] float radioChorro = 0.45f;
     [SerializeField] float poderPorSegundo = 45f;
+    [Tooltip("Aceleración que el chorro da a los objetos con física que toca.")]
+    [SerializeField] float empujeChorro = 9f;
 
     readonly RaycastHit[] impactos = new RaycastHit[16];
+    AgarrarObjetos manos;
     float carga;
     float proximoAvisoGrande;
 
@@ -27,6 +30,7 @@ public class UsoExtintor : MonoBehaviour
 
     void Awake()
     {
+        manos = GetComponent<AgarrarObjetos>();
         if (modeloEnMano != null)
         {
             modeloEnMano.SetActive(false);
@@ -35,6 +39,10 @@ public class UsoExtintor : MonoBehaviour
 
     public void Equipar()
     {
+        if (Equipado)
+        {
+            HUDSimulacro.Mensaje("Cambiaste tu extintor por uno lleno.");
+        }
         Equipado = true;
         carga = cargaMaxima;
         if (modeloEnMano != null)
@@ -45,12 +53,19 @@ public class UsoExtintor : MonoBehaviour
 
     void Update()
     {
-        if (!Equipado)
+        if (!Equipado || Time.timeScale == 0f)
         {
             return;
         }
 
-        bool quiereDisparar = Mouse.current != null && Mouse.current.leftButton.isPressed;
+        // Con un objeto en las manos el extintor queda colgado: no se puede usar.
+        bool manosOcupadas = manos != null && manos.Sosteniendo;
+        if (modeloEnMano != null && modeloEnMano.activeSelf == manosOcupadas)
+        {
+            modeloEnMano.SetActive(!manosOcupadas);
+        }
+
+        bool quiereDisparar = !manosOcupadas && Mouse.current != null && Mouse.current.leftButton.isPressed;
         bool disparando = quiereDisparar && carga > 0f;
         if (disparando != Disparando)
         {
@@ -95,6 +110,7 @@ public class UsoExtintor : MonoBehaviour
     }
 
     // El raycast del extintor: el fuego más cercano que toca el chorro.
+    // De paso empuja los objetos con física que alcanza el chorro (antes de la primera pared).
     Fuego BuscarFuego()
     {
         int cantidad = Physics.SphereCastNonAlloc(camara.position, radioChorro, camara.forward, impactos, alcance,
@@ -119,6 +135,15 @@ public class UsoExtintor : MonoBehaviour
             {
                 // Una pared (o cualquier sólido) frena el chorro: no apaga lo que está detrás.
                 distanciaPared = Mathf.Min(distanciaPared, impactos[i].distance);
+            }
+        }
+        for (int i = 0; i < cantidad; i++)
+        {
+            Rigidbody rb = impactos[i].rigidbody;
+            if (rb != null && !rb.isKinematic && impactos[i].distance <= distanciaPared + 0.5f)
+            {
+                Vector3 punto = impactos[i].distance > 0f ? impactos[i].point : rb.worldCenterOfMass;
+                rb.AddForceAtPosition(camara.forward * empujeChorro * rb.mass, punto, ForceMode.Force);
             }
         }
         return mejorDistancia <= distanciaPared ? mejor : null;

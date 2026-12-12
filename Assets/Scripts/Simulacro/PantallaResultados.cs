@@ -2,7 +2,6 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Pantalla final: tiempo de evacuación, personas salvadas, misiones cumplidas y
@@ -14,12 +13,17 @@ public class PantallaResultados : MonoBehaviour
     [SerializeField] TMP_Text titulo;
     [SerializeField] TMP_Text detalle;
     [SerializeField] Button botonReiniciar;
+    [SerializeField] Button botonSalir;   // opcional
     [SerializeField] GameObject hud;
 
     void Awake()
     {
         panel.SetActive(false);
         botonReiniciar.onClick.AddListener(Reiniciar);
+        if (botonSalir != null)
+        {
+            botonSalir.onClick.AddListener(MenuPausa.Salir);
+        }
     }
 
     public void Mostrar(bool exito, string motivo, float segundos, int salvadas, int necesitabanAyuda,
@@ -72,7 +76,6 @@ public class PantallaResultados : MonoBehaviour
 
     public void Reiniciar()
     {
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        MenuPausa.Reiniciar();
     }
 }

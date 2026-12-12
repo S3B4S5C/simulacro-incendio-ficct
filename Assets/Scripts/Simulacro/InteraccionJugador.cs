@@ -9,12 +9,25 @@ public class InteraccionJugador : MonoBehaviour
     [SerializeField] float radio = 0.35f;
 
     readonly RaycastHit[] impactos = new RaycastHit[16];
+    AgarrarObjetos manos;
 
     // El HUD lee esto para mostrar "E - ...".
     public Interactuable Actual { get; private set; }
 
+    void Awake()
+    {
+        manos = GetComponent<AgarrarObjetos>();
+    }
+
     void Update()
     {
+        // Con algo en las manos, E sirve para soltarlo (lo maneja AgarrarObjetos).
+        bool manosOcupadas = manos != null && (manos.Sosteniendo || manos.CuadroUltimoCambio == Time.frameCount);
+        if (Time.timeScale == 0f || manosOcupadas)
+        {
+            Actual = null;
+            return;
+        }
         Actual = BuscarInteractuable();
         if (Actual != null && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
         {

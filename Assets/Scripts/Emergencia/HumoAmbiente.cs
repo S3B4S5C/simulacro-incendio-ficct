@@ -16,6 +16,9 @@ public class HumoAmbiente : MonoBehaviour
     bool activo;
     static float humoReportado;   // la zona de humo más densa en la que está el jugador este cuadro
 
+    // Densidad del humo alrededor del jugador (0 a 1), para los efectos de pantalla.
+    public static float HumoActual { get; private set; }
+
     // Las zonas de humo llaman a esto cada cuadro con su densidad (0 a 1).
     public static void ReportarHumo(float densidad)
     {
@@ -36,6 +39,7 @@ public class HumoAmbiente : MonoBehaviour
     {
         float humo = humoReportado;
         humoReportado = 0f;
+        HumoActual = Mathf.MoveTowards(HumoActual, humo, Time.deltaTime * 0.8f);
 
         if (!activo)
         {

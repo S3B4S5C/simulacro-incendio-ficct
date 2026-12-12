@@ -18,12 +18,20 @@ salir solas y llegar al punto de encuentro del patio antes de que el fuego y el 
 | Ratón | Mirar |
 | Shift izquierdo | Correr |
 | C o Ctrl izquierdo (mantener) | Agacharse: en el humo se pierde mucha menos vida |
-| E | Interactuar: ayudar a una persona, activar un pulsador, cerrar una puerta, tomar el extintor |
+| E | Interactuar: ayudar a una persona, activar un pulsador, cerrar una puerta o la llave de gas, tomar el extintor, **levantar / soltar** sillas, cajas y basureros |
 | Clic izquierdo (mantener) | Usar el extintor (después de tomarlo) |
+| Clic derecho | Lanzar el objeto que llevas en las manos |
+| Esc | Pausa (Continuar, Reiniciar, Salir) |
+| Enter | Comenzar desde la portada |
 | R | Reiniciar desde la pantalla de resultados |
+
+Correr gasta **aliento** (barra azul debajo de la vida); en el humo se gasta más rápido y se recupera más
+lento. Sin aliento solo se puede caminar hasta recuperarlo.
 
 ## Cómo se juega
 
+0. **Portada.** El juego empieza en pausa con el título, la situación, las misiones y los controles.
+   Se comienza con el botón o con Enter.
 1. **Horario de clases (0 a 15 s).** Unas 20 personas caminan por los pasillos y entran y salen de las aulas en
    los 4 pisos. El jugador empieza en el pasillo del piso 3, junto a un extintor.
 2. **Empieza el incendio (15 s).** Aparece fuego en el laboratorio del piso 2 y el HUD avisa. Si el jugador activa
@@ -47,6 +55,7 @@ salir solas y llegar al punto de encuentro del patio antes de que el fuego y el 
 | Activar un pulsador de alarma | Usar un pulsador (E) antes de que salte la alarma automática. |
 | Cerrar la puerta del laboratorio | Cerrar la puerta cortafuego del laboratorio (piso 2): el humo del pasillo se llena más lento y el fuego no se propaga por ese lado. |
 | Revisar que el Aula 4-3 quede vacía | Entrar al Aula 4-3 con la alarma sonando cuando ya no quede nadie adentro. |
+| Cerrar la llave de gas del laboratorio | La llave de paso amarilla está en el pasillo del piso 2, junto al laboratorio. Si nadie la cierra, a los 150 s de incendio **explota el cilindro de gas** del laboratorio: lanza los objetos cercanos, hiere al jugador según la distancia y aviva el fuego del pasillo (salvo que la puerta cortafuego esté cerrada). |
 
 Además, **Don Ramiro** (piso 3, con un **?** amarillo) se desorienta con la alarma y se queda quieto hasta que
 el jugador lo guía con **E**.
@@ -76,7 +85,7 @@ el jugador lo guía con **E**.
 | Requerimiento | Implementación |
 |---|---|
 | Salvar al menos 3 personas atrapadas o heridas (tecla E, te siguen) | Perfil `Atrapada` en `PersonaNPC.cs` (`QuedarAtrapada`, `Interactuar`, seguimiento en `Update`). Interacción con E: `Assets/Scripts/Simulacro/InteraccionJugador.cs` + `Interactuable.cs`. Misión: `MisionRescate.cs`. |
-| Al menos una misión más | Tres: `PulsadorAlarma.cs` + `MisionPulsador.cs`; `PuertaCortafuego.cs` + `MisionPuertaCortafuego.cs`; `MisionRevisarAula.cs`. Base común: `Mision.cs`. |
+| Al menos una misión más | Cuatro: `PulsadorAlarma.cs` + `MisionPulsador.cs`; `PuertaCortafuego.cs` + `MisionPuertaCortafuego.cs`; `MisionRevisarAula.cs`; `ValvulaGas.cs` + `CilindroGas.cs` + `MisionValvulaGas.cs`. Base común: `Mision.cs`. |
 | Pantalla de resultados con tiempo, personas salvadas, misiones y éxito o fracaso; reinicio | `Assets/Scripts/Simulacro/GestorSimulacro.cs` (cuándo y cómo termina) y `PantallaResultados.cs` (texto, botón y tecla R). |
 
 ### 4. Nuevas implementaciones
@@ -87,7 +96,23 @@ el jugador lo guía con **E**.
 | **Propagación del fuego y del humo** con temporizadores o corrutinas | `Assets/Scripts/Simulacro/PropagacionFuego.cs`: corrutina `Propagar()` con una línea de tiempo de etapas (`EtapaPropagacion.cs`) que enciende fuegos y zonas de humo nuevas. Cada `Fuego` crece con su temporizador y a los 40 s pasa de pequeño a grande. |
 | En el humo se pierde vida más rápido de pie que agachado | `Assets/Scripts/Simulacro/ZonaHumo.cs` (densidad que crece con el tiempo) → `SaludJugador.RespirarHumo()`; `factorHumoAgachado = 0.25` en `Assets/Scripts/Emergencia/SaludJugador.cs`. Agacharse: `ControladorPrimeraPersona.Agacharse()`. Niebla: `HumoAmbiente.cs`. |
 | **Ruta bloqueada** con `NavMeshObstacle` (carve) y recálculo de rutas | `Assets/Scripts/Simulacro/RutaBloqueada.cs`: derrumbe en la salida principal que activa un `NavMeshObstacle` con carving y llama a `GestorEmergencia.BloquearRuta()`. `PersonaNPC.RecalcularRuta()` rehace el camino. Los fuegos grandes también tienen `NavMeshObstacle` con carve. |
-| **Señalización** con material de Shader Graph según el estado; corte de luces normales | Shader Graph `Assets/Shaders/SenalSalida.shadergraph` (propiedad `_Estado`: 0 verde fijo, 1 verde que late, 2 rojo que parpadea; nodos Property, Time y Custom Function). Material `Assets/Materiales/FICCT/Mat_SenalSalida.mat`. `Assets/Scripts/Simulacro/SenalSalida.cs` le pasa el estado de `GestorEmergencia` (`EstadoEmergencia.cs`). `Assets/Scripts/Emergencia/LucesAlarma.cs` apaga las luces normales y las lámparas y enciende las de emergencia. |
+| **Señalización** con material de Shader Graph según el estado; corte de luces normales (parpadean antes de apagarse) | Shader Graph `Assets/Shaders/SenalSalida.shadergraph` (propiedad `_Estado`: 0 verde fijo, 1 verde que late, 2 rojo que parpadea; nodos Property, Time y Custom Function). Material `Assets/Materiales/FICCT/Mat_SenalSalida.mat`. `Assets/Scripts/Simulacro/SenalSalida.cs` le pasa el estado de `GestorEmergencia` (`EstadoEmergencia.cs`). `Assets/Scripts/Emergencia/LucesAlarma.cs` apaga las luces normales y las lámparas y enciende las de emergencia. |
+
+## Mejoras de física, gráficos y mecánicas
+
+| Área | Qué se agregó | Dónde |
+|---|---|---|
+| **Física: derrumbe** | Los escombros de la salida principal caen con `Rigidbody` (gravedad, rebotes, cascotes que ruedan). Los grandes se congelan al asentarse para que la puerta quede tapada; si el jugador está debajo, recibe daño. | `RutaBloqueada.cs`, `CrearDerrumbe` en el generador |
+| **Física: objetos sueltos** | Sillas, cajas y basureros con `Rigidbody`: el jugador los empuja al caminar (`OnControllerColliderHit`), los levanta con E y los lanza con clic derecho; el chorro del extintor también los empuja. Suenan al chocar. | `ObjetoFisico.cs`, `AgarrarObjetos.cs`, `ControladorPrimeraPersona.cs`, `UsoExtintor.cs` |
+| **Física: explosión** | El cilindro de gas usa `AddExplosionForce` sobre todos los `Rigidbody` cercanos, sacude la cámara, da un destello y hace daño según la distancia (menos si hay una pared en medio, con `Physics.Linecast`). | `CilindroGas.cs`, `ValvulaGas.cs`, `MisionValvulaGas.cs` |
+| **Gráficos: texturas** | Texturas hechas por código con su mapa de normales: baldosa, terrazo, ladrillo, yeso, concreto, pasto, adoquines y madera. Los cubos usan UV en metros, así la textura tiene el mismo tamaño en una pared chica o grande. | `Assets/Editor/GeneradorTexturas.cs`, `MallaCubo` en el generador, `Assets/Texturas/` |
+| **Gráficos: edificio** | Ventanas de vidrio con marco en todas las aulas; sombras de las luces del fuego. | `MuroConVentana`, `CrearFuego` en el generador |
+| **Gráficos: post-procesado** | Volumen "Ambiente": tonemapping ACES, bloom (fuego, lámparas, balizas y señales brillan), ajuste de color. Volumen "Estado": en el humo la imagen se desatura y lo lejano se desenfoca; con poca vida o en llamas, viñeta roja que late y aberración cromática; con golpes y explosiones, destello y distorsión. | `CrearVolumenGlobal` en el generador, `EfectosPantalla.cs` |
+| **Gráficos: efectos** | Brasas que suben del fuego, vapor al usar el extintor, mancha de quemado en el suelo, balizas de emergencia que brillan, columna de humo negro que sale del edificio y se ve desde el patio, bola de fuego de la explosión. | `Fuego.cs`, `LucesAlarma.cs`, `ColumnaHumo.cs`, generador |
+| **Personas** | Brazos y piernas que se balancean al caminar, cabeza con ojos y pelo; un `Rigidbody` cinemático para que empujen los objetos. | `PersonaNPC.cs`, `CrearPersona` en el generador |
+| **Cámara** | Balanceo al caminar con pasos, campo de visión más abierto al correr y sacudidas por el derrumbe, la explosión y la tos. | `EfectosCamara.cs` |
+| **Mecánicas** | Aliento para correr, tos en el humo, latido con poca vida, jadeo sin aliento, cambiar el extintor por uno lleno, mira que se resalta cuando hay algo para usar, portada, menú de pausa y botón Salir. | `ControladorPrimeraPersona.cs`, `SaludJugador.cs`, `HUDSimulacro.cs`, `PantallaInicio.cs`, `MenuPausa.cs` |
+| **Sonido** | Sonidos sintetizados por código (sin archivos externos): pasos, tos, derrumbe, explosión, chorro del extintor, respiración, latido, golpes y la llave de gas. | `Assets/Editor/GeneradorAudio.cs`, `Assets/Audio/Generados/` |
 
 ## Estructura del proyecto
 
@@ -95,6 +120,8 @@ el jugador lo guía con **E**.
 Assets/
   Editor/
     GeneradorFICCT.cs        Construye la escena FICCT (menú FICCT > Generar escena del simulacro)
+    GeneradorTexturas.cs     Texturas y mapas de normales por código (menú FICCT > Regenerar texturas)
+    GeneradorAudio.cs        Sonidos sintetizados por código (menú FICCT > Regenerar sonidos)
     ConstruirJuego.cs        Genera los ejecutables (menú FICCT > Construir ejecutable Windows / Linux)
   Scenes/
     FICCT.unity              Escena del parcial
@@ -106,6 +133,9 @@ Assets/
     Simulacro/               Scripts nuevos del parcial
   Shaders/SenalSalida.shadergraph
   Materiales/FICCT/          Materiales generados para la escena
+  Texturas/                  Texturas generadas (PNG + mapas de normales)
+  Audio/Generados/           Sonidos generados (WAV)
+  Settings/FICCT_*.asset     Perfiles de post-procesado (Ambiente y Estado)
 ```
 
 ## Cómo abrir y compilar

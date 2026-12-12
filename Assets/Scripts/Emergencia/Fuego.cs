@@ -13,6 +13,9 @@ public class Fuego : MonoBehaviour
     [SerializeField] ParticleSystem humo;
     [SerializeField] Light luz;
     [SerializeField] AudioSource sonido;
+    [SerializeField] ParticleSystem chispas;        // opcional: brasas que suben
+    [SerializeField] ParticleSystem vapor;          // opcional: nube blanca al echarle el extintor
+    [SerializeField] GameObject marcaQuemadura;     // opcional: el suelo quemado que queda
 
     [Header("Luz")]
     [SerializeField] float intensidadLuz = 3f;
@@ -49,6 +52,10 @@ public class Fuego : MonoBehaviour
     void Awake()
     {
         luz.enabled = false;
+        if (marcaQuemadura != null)
+        {
+            marcaQuemadura.SetActive(false);
+        }
         escalaOriginal = transform.localScale;
         vidaFuego = resistencia;
         if (obstaculo != null)
@@ -70,6 +77,8 @@ public class Fuego : MonoBehaviour
         humo.Play();
         luz.enabled = true;
         sonido.Play();
+        if (chispas != null) chispas.Play();
+        if (marcaQuemadura != null) marcaQuemadura.SetActive(true);
 
         EsGrande = empiezaGrande;
         // Empieza chico y crece hasta su tamaño: se ve aparecer.
@@ -112,12 +121,27 @@ public class Fuego : MonoBehaviour
         }
     }
 
+    // La explosión de gas (o algo así de violento) lo vuelve grande al instante.
+    public void HacerGrande()
+    {
+        if (!encendido)
+        {
+            return;
+        }
+        EsGrande = true;
+        ActivarObstaculo();
+    }
+
     // La llama el extintor mientras el chorro toca este fuego.
     public void Extinguir(float cantidad)
     {
         if (!PuedeApagarse)
         {
             return;
+        }
+        if (vapor != null)
+        {
+            vapor.Emit(1);
         }
         vidaFuego -= cantidad;
         // Mientras lo apagan se encoge un poco.
@@ -136,6 +160,8 @@ public class Fuego : MonoBehaviour
         humo.Stop();
         luz.enabled = false;
         sonido.Stop();
+        if (chispas != null) chispas.Stop();
+        if (vapor != null) vapor.Emit(25);
         jugadorDentro = null;
         if (obstaculo != null)
         {

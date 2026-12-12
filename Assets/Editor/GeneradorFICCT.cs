@@ -43,8 +43,11 @@ public static class GeneradorFICCT
     // ---------- Materiales ----------
     static Material matPared, matFachada, matPiso, matPasillo, matLosa, matEscalera, matPupitre, matPizarra,
         matPatio, matPasto, matEncuentro, matLamparaOn, matLamparaOff, matMarco, matEscombros, matExtintor,
-        matNegro, matPulsador, matPuerta, matSenal, matHumo, matTronco, matCopa, matPC, matPeligro;
+        matNegro, matPulsador, matPuerta, matSenal, matHumo, matTronco, matCopa, matPC, matPeligro,
+        matVidrio, matPiel, matPantalon, matCarton, matBasurero, matQuemado, matCilindroGas,
+        matChispa, matVapor, matHumoNegro, matBolaFuego;
     static Material[] matPersonas;
+    static AudioClip sonidoGolpe;
 
     // ---------- Lo que se va creando ----------
     static Transform raizEstatica;  // todo lo que forma el NavMesh
@@ -52,6 +55,12 @@ public static class GeneradorFICCT
     static readonly List<Renderer> lamparas = new List<Renderer>();
     static readonly List<Light> lucesEmergencia = new List<Light>();
     static readonly Dictionary<int, List<Transform>> puntosRutina = new Dictionary<int, List<Transform>>();
+    static readonly List<Renderer> balizas = new List<Renderer>();
+
+    // Mallas de cubo con UV en metros: la textura se repite igual en una pared chica o grande.
+    const string RutaMallas = "Assets/Scenes/FICCT/Mallas.asset";
+    static readonly Dictionary<Vector3Int, Mesh> mallasCubo = new Dictionary<Vector3Int, Mesh>();
+    static Mesh mallaCuboOriginal;
 
     [MenuItem("FICCT/Generar escena del simulacro")]
     public static void Generar()
@@ -60,6 +69,12 @@ public static class GeneradorFICCT
         lamparas.Clear();
         lucesEmergencia.Clear();
         puntosRutina.Clear();
+        balizas.Clear();
+
+        // Texturas y sonidos hechos por código (solo se crean la primera vez).
+        GeneradorTexturas.CrearSiFaltan();
+        GeneradorAudio.CrearSiFaltan();
+        PrepararMallas();
 
         Scene escena = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         CrearMateriales();
@@ -93,12 +108,16 @@ public static class GeneradorFICCT
         CrearExtintores(simulacro);
         CrearSenales(simulacro);
         CrearPersonas(simulacro);
+        CrearObjetosFisicos(simulacro);
+        CrearColumnaHumo(simulacro);
+        CilindroGas cilindro = CrearGas(simulacro, propagacion, puertaLab, out ValvulaGas valvula);
 
         // 3. Gestores, misiones, luces de emergencia e interfaz.
-        GestorEmergencia gestor = CrearGestores(simulacro, sol, puertaLab, jugador, propagacion, out GestorSimulacro gestorSimulacro);
+        GestorEmergencia gestor = CrearGestores(simulacro, sol, puertaLab, jugador, propagacion, valvula, cilindro, out GestorSimulacro gestorSimulacro);
         CrearInterfaz(jugador, propagacion, gestorSimulacro);
-        CrearVolumenGlobal();
+        CrearVolumenGlobal(jugador);
 
+        AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(escena, RutaEscena);
         GuardarNavMesh(superficie);
         EditorSceneManager.SaveScene(escena, RutaEscena);
@@ -116,30 +135,48 @@ public static class GeneradorFICCT
         {
             AssetDatabase.CreateFolder("Assets/Materiales", "FICCT");
         }
-        matPared = Mat("Pared", new Color(0.86f, 0.84f, 0.78f));
-        matFachada = Mat("Fachada", new Color(0.72f, 0.36f, 0.24f));
-        matPiso = Mat("PisoAula", new Color(0.55f, 0.5f, 0.45f), 0.3f);
-        matPasillo = Mat("PisoPasillo", new Color(0.42f, 0.43f, 0.45f), 0.4f);
-        matLosa = Mat("Losa", new Color(0.7f, 0.7f, 0.7f));
-        matEscalera = Mat("Escalera", new Color(0.6f, 0.6f, 0.62f));
-        matPupitre = Mat("Pupitre", new Color(0.55f, 0.36f, 0.2f));
-        matPizarra = Mat("Pizarra", new Color(0.08f, 0.25f, 0.15f));
-        matPatio = Mat("Patio", new Color(0.62f, 0.6f, 0.56f));
-        matPasto = Mat("Pasto", new Color(0.27f, 0.45f, 0.2f));
+        // Los materiales con textura usan color casi blanco: el color ya viene en la textura.
+        matPared = Mat("Pared", new Color(1f, 0.99f, 0.97f), 0.1f, null, "Yeso", 2f);
+        matPared.SetFloat("_BumpScale", 0.35f);
+        EditorUtility.SetDirty(matPared);
+        matFachada = Mat("Fachada", Color.white, 0.12f, null, "Ladrillo", 1f);
+        matPiso = Mat("PisoAula", Color.white, 0.45f, null, "Baldosa", 1.2f);
+        matPasillo = Mat("PisoPasillo", Color.white, 0.55f, null, "Terrazo", 1f);
+        matLosa = Mat("Losa", new Color(0.95f, 0.95f, 0.95f), 0.1f, null, "Concreto", 2f);
+        matEscalera = Mat("Escalera", new Color(0.95f, 0.95f, 0.97f), 0.25f, null, "Concreto", 1.5f);
+        matPupitre = Mat("Pupitre", Color.white, 0.35f, null, "Madera", 1f);
+        matPizarra = Mat("Pizarra", new Color(0.08f, 0.25f, 0.15f), 0.3f);
+        matPatio = Mat("Patio", Color.white, 0.15f, null, "Adoquin", 1f);
+        matPasto = Mat("Pasto", Color.white, 0.05f, null, "Pasto", 2f);
         matEncuentro = Mat("PuntoEncuentro", new Color(0.2f, 0.55f, 0.28f), 0f, new Color(0.01f, 0.07f, 0.02f));
         matLamparaOn = Mat("LamparaEncendida", Color.white, 0f, new Color(2.5f, 2.5f, 2.3f));
         matLamparaOff = Mat("LamparaApagada", new Color(0.3f, 0.3f, 0.3f));
         matMarco = Mat("MarcoPuerta", new Color(0.2f, 0.45f, 0.3f));
-        matEscombros = Mat("Escombros", new Color(0.4f, 0.37f, 0.33f));
+        matEscombros = Mat("Escombros", new Color(0.8f, 0.76f, 0.7f), 0.1f, null, "Concreto", 1f);
         matExtintor = Mat("Extintor", new Color(0.8f, 0.05f, 0.05f), 0.6f);
         matNegro = Mat("Negro", new Color(0.05f, 0.05f, 0.05f), 0.5f);
         matPulsador = Mat("Pulsador", new Color(0.85f, 0.08f, 0.08f), 0.4f, new Color(0.3f, 0f, 0f));
-        matPuerta = Mat("Puerta", new Color(0.45f, 0.3f, 0.18f));
+        matPuerta = Mat("Puerta", new Color(0.85f, 0.7f, 0.55f), 0.35f, null, "Madera", 1.2f);
         matTronco = Mat("Tronco", new Color(0.35f, 0.24f, 0.14f));
         matCopa = Mat("Copa", new Color(0.2f, 0.42f, 0.16f));
         matPC = Mat("Computadora", new Color(0.12f, 0.12f, 0.14f), 0.5f, new Color(0.05f, 0.15f, 0.3f));
         matPeligro = Mat("Peligro", new Color(0.95f, 0.75f, 0.05f));
         matHumo = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/Mat_Humo.mat");
+        matVidrio = MatTransparente("Vidrio", new Color(0.55f, 0.72f, 0.82f, 0.22f));
+        matPiel = Mat("Piel", new Color(0.82f, 0.62f, 0.48f), 0.3f);
+        matPantalon = Mat("Pantalon", new Color(0.13f, 0.16f, 0.26f), 0.2f);
+        matCarton = Mat("Carton", new Color(0.62f, 0.47f, 0.3f), 0.1f);
+        matBasurero = Mat("Basurero", new Color(0.12f, 0.36f, 0.62f), 0.5f);
+        matQuemado = Mat("Quemado", new Color(0.09f, 0.08f, 0.07f), 0.05f, null, "Concreto", 1f);
+        matCilindroGas = Mat("CilindroGas", new Color(0.1f, 0.42f, 0.2f), 0.6f);
+
+        // Partículas: copias de los materiales de la clase con colores HDR (brillan con el bloom).
+        Material fuego = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materiales/Mat_Fuego.mat");
+        matChispa = CopiaParticula(fuego, "Chispa", new Color(4f, 1.7f, 0.45f, 1f));
+        matBolaFuego = CopiaParticula(fuego, "BolaFuego", new Color(3f, 1.3f, 0.35f, 1f));
+        matVapor = CopiaParticula(matHumo, "Vapor", new Color(1f, 1f, 1f, 0.5f));
+        matHumoNegro = CopiaParticula(matHumo, "HumoNegro", new Color(0.07f, 0.07f, 0.07f, 0.85f));
+        sonidoGolpe = GeneradorAudio.Cargar("Golpe");
 
         Color[] colores =
         {
@@ -159,7 +196,7 @@ public static class GeneradorFICCT
         matSenal = GuardarMaterial(new Material(shaderSenal), "SenalSalida");
     }
 
-    static Material Mat(string nombre, Color color, float brillo = 0.15f, Color? emision = null)
+    static Material Mat(string nombre, Color color, float brillo = 0.15f, Color? emision = null, string textura = null, float metros = 1f)
     {
         Material m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
         m.SetColor("_BaseColor", color);
@@ -170,6 +207,40 @@ public static class GeneradorFICCT
             m.SetColor("_EmissionColor", emision.Value);
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
         }
+        if (textura != null)
+        {
+            // Textura + mapa de normales; "metros" es cuánto mide una repetición de la textura.
+            m.SetTexture("_BaseMap", GeneradorTexturas.Cargar(textura));
+            m.SetTexture("_BumpMap", GeneradorTexturas.CargarNormal(textura));
+            m.SetFloat("_BumpScale", 1f);
+            m.EnableKeyword("_NORMALMAP");
+            m.SetTextureScale("_BaseMap", Vector2.one / metros);
+        }
+        return GuardarMaterial(m, nombre);
+    }
+
+    static Material MatTransparente(string nombre, Color color)
+    {
+        Material m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        m.SetColor("_BaseColor", color);
+        m.SetFloat("_Smoothness", 0.95f);
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", 0f);
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+        m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        return GuardarMaterial(m, nombre);
+    }
+
+    static Material CopiaParticula(Material original, string nombre, Color color)
+    {
+        Material m = new Material(original);
+        m.SetColor("_BaseColor", color);
         return GuardarMaterial(m, nombre);
     }
 
@@ -255,8 +326,13 @@ public static class GeneradorFICCT
             CajaMinMax("LosaPasillo", raiz, new Vector3(XOeste, y - 0.25f, -0.2f), new Vector3(XEste, y, FinPasillo), matPasillo);
         }
 
-        // Muro norte, muros de los extremos y fachada sur.
-        ParedX("MuroNorte", raiz, FondoAulas, XOeste, XEste, y, AltoPiso, matFachada);
+        // Muro norte (con una ventana por aula), muros de los extremos y fachada sur.
+        ParedX("MuroNorte", raiz, FondoAulas, XOeste, 0f, y, AltoPiso, matFachada);
+        ParedX("MuroNorte", raiz, FondoAulas, 36f, XEste, y, AltoPiso, matFachada);
+        for (int aula = 0; aula < AulasPorPiso; aula++)
+        {
+            MuroConVentana(raiz, aula * Modulo, y);
+        }
         ParedZ("MuroOeste", raiz, XOeste, 0, FondoAulas, y, AltoPiso, matFachada);
         if (piso == 0)
         {
@@ -305,6 +381,27 @@ public static class GeneradorFICCT
             lista.Add(Punto($"Aula{aula}b", puntos, new Vector3(aula * Modulo + 3.0f, y, 4.7f)));
         }
         puntosRutina[piso] = lista;
+    }
+
+    // Tramo del muro norte de un aula: antepecho, dintel, pilares y una ventana de vidrio.
+    static void MuroConVentana(Transform padre, float x, float y)
+    {
+        const float alfeizar = 1.0f, tope = 2.6f, margen = 0.7f;
+        float z0 = FondoAulas - Grosor / 2f, z1 = FondoAulas + Grosor / 2f;
+        CajaMinMax("MuroNorte_Antepecho", padre, new Vector3(x, y, z0), new Vector3(x + Modulo, y + alfeizar, z1), matFachada);
+        CajaMinMax("MuroNorte_Dintel", padre, new Vector3(x, y + tope, z0), new Vector3(x + Modulo, y + AltoPiso, z1), matFachada);
+        CajaMinMax("MuroNorte_Pilar", padre, new Vector3(x, y + alfeizar, z0), new Vector3(x + margen, y + tope, z1), matFachada);
+        CajaMinMax("MuroNorte_Pilar", padre, new Vector3(x + Modulo - margen, y + alfeizar, z0), new Vector3(x + Modulo, y + tope, z1), matFachada);
+        GameObject vidrio = CajaMinMax("Vidrio", padre, new Vector3(x + margen, y + alfeizar, FondoAulas - 0.02f),
+            new Vector3(x + Modulo - margen, y + tope, FondoAulas + 0.02f), matVidrio);
+        vidrio.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        // Marco de aluminio: alféizar, parteluz central y travesaño.
+        CajaMinMax("MarcoVentana", padre, new Vector3(x + margen, y + alfeizar - 0.03f, FondoAulas - 0.12f),
+            new Vector3(x + Modulo - margen, y + alfeizar + 0.03f, FondoAulas + 0.12f), matNegro, false);
+        CajaMinMax("MarcoVentana", padre, new Vector3(x + Modulo / 2f - 0.03f, y + alfeizar, FondoAulas - 0.05f),
+            new Vector3(x + Modulo / 2f + 0.03f, y + tope, FondoAulas + 0.05f), matNegro, false);
+        CajaMinMax("MarcoVentana", padre, new Vector3(x + margen, y + 2.05f, FondoAulas - 0.05f),
+            new Vector3(x + Modulo - margen, y + 2.1f, FondoAulas + 0.05f), matNegro, false);
     }
 
     static void MarcoPuerta(Transform padre, Vector3 centro, float ancho, float alto, bool enX)
@@ -451,7 +548,8 @@ public static class GeneradorFICCT
                 luz.intensity = 0f;
                 luz.shadows = LightShadows.None;
                 lucesEmergencia.Add(luz);
-                Caja("Baliza", go.transform, Vector3.zero, new Vector3(0.25f, 0.12f, 0.25f), matPulsador, false);
+                GameObject baliza = Caja("Baliza", go.transform, Vector3.zero, new Vector3(0.25f, 0.12f, 0.25f), matPulsador, false);
+                balizas.Add(baliza.GetComponent<Renderer>());
             }
         }
     }
@@ -546,10 +644,14 @@ public static class GeneradorFICCT
         cc.stepOffset = 0.4f;
         cc.slopeLimit = 50f;
 
+        // La cabeza es el pivote que mueve el controlador (mirar arriba/abajo, agacharse);
+        // la cámara cuelga de ella y le suma el balanceo y las sacudidas (EfectosCamara).
+        GameObject cabeza = new GameObject("Cabeza");
+        cabeza.transform.SetParent(jugador.transform, false);
+        cabeza.transform.localPosition = new Vector3(0, 1.6f, 0);
         GameObject goCamara = new GameObject("Camara");
         goCamara.tag = "MainCamera";
-        goCamara.transform.SetParent(jugador.transform, false);
-        goCamara.transform.localPosition = new Vector3(0, 1.6f, 0);
+        goCamara.transform.SetParent(cabeza.transform, false);
         camara = goCamara.AddComponent<Camera>();
         camara.nearClipPlane = 0.05f;
         camara.fieldOfView = 70f;
@@ -563,13 +665,35 @@ public static class GeneradorFICCT
             .First(r => r.name.EndsWith("/" + nombre) || r.name == nombre || (r.action != null && r.action.name == nombre && r.action.actionMap.name == "Player"));
 
         ControladorPrimeraPersona controlador = jugador.AddComponent<ControladorPrimeraPersona>();
-        Set(controlador, "camara", goCamara.transform);
+        Set(controlador, "camara", cabeza.transform);
         Set(controlador, "accionMover", Accion("Move"));
         Set(controlador, "accionMirar", Accion("Look"));
         Set(controlador, "accionCorrer", Accion("Sprint"));
 
         SaludJugador salud = jugador.AddComponent<SaludJugador>();
         Set(salud, "controlador", controlador);
+
+        // Pasos, balanceo de cámara y campo de visión al correr.
+        EfectosCamara efectos = goCamara.AddComponent<EfectosCamara>();
+        AudioSource pasos = goCamara.AddComponent<AudioSource>();
+        pasos.playOnAwake = false;
+        pasos.volume = 0.35f;
+        Set(efectos, "controlador", controlador);
+        Set(efectos, "fuentePasos", pasos);
+        Set(efectos, "sonidosPasos", new[] { GeneradorAudio.Cargar("Paso1"), GeneradorAudio.Cargar("Paso2"), GeneradorAudio.Cargar("Paso3") });
+
+        // Tos en el humo, latido con poca vida y jadeo sin aliento.
+        AudioSource voz = jugador.AddComponent<AudioSource>();
+        voz.playOnAwake = false;
+        voz.volume = 0.7f;
+        Set(salud, "fuenteVoz", voz);
+        Set(salud, "sonidoTos", GeneradorAudio.Cargar("Tos"));
+        Set(salud, "latido", BucleSilencioso(jugador, GeneradorAudio.Cargar("Latido")));
+        Set(salud, "respiracion", BucleSilencioso(jugador, GeneradorAudio.Cargar("Respiracion")));
+
+        // Levantar y lanzar objetos con física.
+        AgarrarObjetos manos = jugador.AddComponent<AgarrarObjetos>();
+        Set(manos, "camara", goCamara.transform);
 
         InteraccionJugador interaccion = jugador.AddComponent<InteraccionJugador>();
         Set(interaccion, "camara", goCamara.transform);
@@ -585,9 +709,8 @@ public static class GeneradorFICCT
         AudioSource sonidoChorro = goCamara.AddComponent<AudioSource>();
         sonidoChorro.playOnAwake = false;
         sonidoChorro.loop = true;
-        sonidoChorro.volume = 0.25f;
-        sonidoChorro.pitch = 2.2f;
-        sonidoChorro.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Fuego.wav");
+        sonidoChorro.volume = 0.4f;
+        sonidoChorro.clip = GeneradorAudio.Cargar("Chorro");
         Set(uso, "camara", goCamara.transform);
         Set(uso, "modeloEnMano", modelo.gameObject);
         Set(uso, "chorro", chorro);
@@ -611,6 +734,16 @@ public static class GeneradorFICCT
         Set(limite, "controlador", controlador);
         Set(limite, "limites", new Bounds(new Vector3(21f, 15f, -7f), new Vector3(100f, 50f, 72f)));
         return jugador;
+    }
+
+    static AudioSource BucleSilencioso(GameObject dueno, AudioClip clip)
+    {
+        AudioSource fuente = dueno.AddComponent<AudioSource>();
+        fuente.clip = clip;
+        fuente.loop = true;
+        fuente.playOnAwake = false;
+        fuente.volume = 0f;
+        return fuente;
     }
 
     static ParticleSystem CrearChorro(Transform camara)
@@ -682,9 +815,9 @@ public static class GeneradorFICCT
         Image fondoArriba = Panel("FondoArriba", hud.transform, new Color(0, 0, 0, 0.45f));
         Anclar(fondoArriba.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -10), new Vector2(760, 190));
         Image fondoMisiones = Panel("FondoMisiones", hud.transform, new Color(0, 0, 0, 0.45f));
-        Anclar(fondoMisiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(560, 250));
+        Anclar(fondoMisiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-10, -10), new Vector2(560, 285));
         Image fondoVida = Panel("FondoVida", hud.transform, new Color(0, 0, 0, 0.45f));
-        Anclar(fondoVida.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -15), new Vector2(420, 100));
+        Anclar(fondoVida.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -15), new Vector2(420, 150));
         fondoArriba.raycastTarget = fondoMisiones.raycastTarget = fondoVida.raycastTarget = false;
         fondoVida.transform.SetAsFirstSibling();
 
@@ -693,7 +826,13 @@ public static class GeneradorFICCT
         TMP_Text objetivo = TextoUI("Objetivo", hud.transform, "", 28, TextAlignmentOptions.Top);
         Anclar(objetivo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -115), new Vector2(720, 80));
         TMP_Text misiones = TextoUI("Misiones", hud.transform, "", 21, TextAlignmentOptions.TopLeft);
-        Anclar(misiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -20), new Vector2(530, 235));
+        Anclar(misiones.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -20), new Vector2(530, 270));
+
+        // Aliento (para correr) debajo de la vida, y la carga del extintor abajo a la derecha.
+        TMP_Text etiquetaAliento = TextoUI("EtiquetaAliento", hud.transform, "ALIENTO", 20, TextAlignmentOptions.Left);
+        Anclar(etiquetaAliento.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -102), new Vector2(300, 30));
+        Slider barraAliento = Barra("BarraAliento", hud.transform, new Vector2(0, 1), new Vector2(40, -134), new Vector2(380, 16), new Color(0.35f, 0.75f, 1f));
+        Slider barraExtintor = Barra("BarraExtintor", hud.transform, new Vector2(1, 0), new Vector2(-40, 112), new Vector2(380, 18), new Color(0.95f, 0.3f, 0.25f));
         TMP_Text mensaje = TextoUI("Mensaje", hud.transform, "", 30, TextAlignmentOptions.Center);
         mensaje.color = new Color(1f, 0.95f, 0.7f);
         Anclar(mensaje.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 230), new Vector2(1400, 90));
@@ -705,9 +844,9 @@ public static class GeneradorFICCT
         aviso.color = new Color(1f, 0.6f, 0.2f);
         Anclar(aviso.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 170), new Vector2(1200, 60));
         TMP_Text controles = TextoUI("Controles", hud.transform,
-            "WASD mover · Shift correr · C agacharse · E interactuar · Clic izq. usar extintor", 20, TextAlignmentOptions.Left);
+            "WASD mover · Shift correr · C agacharse · E interactuar/levantar · Clic izq. extintor · Clic der. lanzar · Esc pausa", 20, TextAlignmentOptions.Left);
         controles.color = new Color(1, 1, 1, 0.7f);
-        Anclar(controles.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 30), new Vector2(1000, 40));
+        Anclar(controles.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 30), new Vector2(1300, 40));
         Image mira = Panel("Mira", hud.transform, new Color(1, 1, 1, 0.8f));
         Anclar(mira.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6, 6));
 
@@ -724,6 +863,10 @@ public static class GeneradorFICCT
         Set(hudSimulacro, "salud", jugador.GetComponent<SaludJugador>());
         Set(hudSimulacro, "controlador", jugador.GetComponent<ControladorPrimeraPersona>());
         Set(hudSimulacro, "propagacion", propagacion);
+        Set(hudSimulacro, "manos", jugador.GetComponent<AgarrarObjetos>());
+        Set(hudSimulacro, "barraAliento", barraAliento);
+        Set(hudSimulacro, "barraExtintor", barraExtintor);
+        Set(hudSimulacro, "mira", mira);
 
         SaludJugador salud = jugador.GetComponent<SaludJugador>();
         Set(salud, "barraVida", barra);
@@ -737,7 +880,9 @@ public static class GeneradorFICCT
         TMP_Text detalle = TextoUI("Detalle", fondo.transform, "", 32, TextAlignmentOptions.TopLeft);
         Anclar(detalle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 0), new Vector2(1200, 560));
         Button boton = Boton("Reiniciar", fondo.transform, "Reiniciar simulacro");
-        Anclar(boton.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(420, 80));
+        Anclar(boton.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(-230, 110), new Vector2(420, 80));
+        Button botonSalirResultados = Boton("Salir", fondo.transform, "Salir");
+        Anclar(botonSalirResultados.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(230, 110), new Vector2(420, 80));
 
         PantallaResultados resultados = goCanvas.AddComponent<PantallaResultados>();
         Set(resultados, "panel", fondo.gameObject);
@@ -745,16 +890,155 @@ public static class GeneradorFICCT
         Set(resultados, "titulo", titulo);
         Set(resultados, "detalle", detalle);
         Set(resultados, "botonReiniciar", boton);
+        Set(resultados, "botonSalir", botonSalirResultados);
         Set(resultados, "hud", hud);
         Set(gestorSimulacro, "resultados", resultados);
+
+        // Menú de pausa (Esc).
+        Image pausa = Panel("Pausa", goCanvas.transform, new Color(0, 0, 0, 0.75f));
+        TMP_Text tituloPausa = TextoUI("Titulo", pausa.transform, "PAUSA", 80, TextAlignmentOptions.Center);
+        tituloPausa.fontStyle = FontStyles.Bold;
+        Anclar(tituloPausa.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 220), new Vector2(800, 120));
+        Button continuar = Boton("Continuar", pausa.transform, "Continuar");
+        Anclar(continuar.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 60), new Vector2(420, 80));
+        Button reiniciarPausa = Boton("Reiniciar", pausa.transform, "Reiniciar simulacro");
+        Anclar(reiniciarPausa.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -40), new Vector2(420, 80));
+        Button salirPausa = Boton("Salir", pausa.transform, "Salir");
+        Anclar(salirPausa.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -140), new Vector2(420, 80));
+        MenuPausa menuPausa = goCanvas.AddComponent<MenuPausa>();
+        Set(menuPausa, "panel", pausa.gameObject);
+        Set(menuPausa, "botonContinuar", continuar);
+        Set(menuPausa, "botonReiniciar", reiniciarPausa);
+        Set(menuPausa, "botonSalir", salirPausa);
+
+        // Portada: título, situación, objetivos y controles. El juego espera en pausa.
+        Image portada = Panel("Portada", goCanvas.transform, new Color(0.02f, 0.025f, 0.04f, 0.94f));
+        TMP_Text tituloPortada = TextoUI("Titulo", portada.transform, "SIMULACRO DE INCENDIO", 92, TextAlignmentOptions.Center);
+        tituloPortada.fontStyle = FontStyles.Bold;
+        tituloPortada.color = new Color(1f, 0.55f, 0.2f);
+        Anclar(tituloPortada.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -90), new Vector2(1700, 120));
+        TMP_Text subtitulo = TextoUI("Subtitulo", portada.transform,
+            "FICCT · Facultad de Ingeniería en Ciencias de la Computación y Telecomunicaciones", 30, TextAlignmentOptions.Center);
+        subtitulo.color = new Color(0.85f, 0.85f, 0.85f);
+        Anclar(subtitulo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(1700, 50));
+        TMP_Text cuerpo = TextoUI("Cuerpo", portada.transform,
+            "<b><color=#fc6>La situación</color></b>\n" +
+            "Es un día normal de clases. En unos segundos empezará un incendio en el laboratorio del piso 2 " +
+            "y se propagará por el edificio: humo, fuego, un derrumbe y un cilindro de gas.\n\n" +
+            "<b><color=#fc6>Tus misiones</color></b>\n" +
+            "•  Da la alarma con un pulsador antes de que salte la automática.\n" +
+            "•  Rescata a las personas heridas <color=#f55>(!)</color> y guía a la desorientada <color=#fd3>(?)</color>.\n" +
+            "•  Cierra la puerta cortafuego y la llave de gas del laboratorio.\n" +
+            "•  Revisa que el Aula 4-3 quede vacía y llega vivo al punto de encuentro del patio.\n\n" +
+            "<b><color=#fc6>Controles</color></b>\n" +
+            "WASD mover  ·  Shift correr  ·  C agacharse (en el humo)  ·  E interactuar / levantar objetos\n" +
+            "Clic izquierdo: extintor  ·  Clic derecho: lanzar  ·  Esc: pausa",
+            28, TextAlignmentOptions.TopLeft);
+        Anclar(cuerpo.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -20), new Vector2(1400, 560));
+        Button comenzar = Boton("Comenzar", portada.transform, "Comenzar simulacro");
+        Anclar(comenzar.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 110), new Vector2(480, 84));
+        TMP_Text pista = TextoUI("Pista", portada.transform, "o pulsa Enter", 22, TextAlignmentOptions.Center);
+        pista.color = new Color(1, 1, 1, 0.6f);
+        Anclar(pista.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 65), new Vector2(600, 40));
+        PantallaInicio inicio = goCanvas.AddComponent<PantallaInicio>();
+        Set(inicio, "panel", portada.gameObject);
+        Set(inicio, "botonComenzar", comenzar);
+        Set(inicio, "hud", hud);
     }
 
-    static void CrearVolumenGlobal()
+    static Slider Barra(string nombre, Transform padre, Vector2 ancla, Vector2 posicion, Vector2 tamano, Color color)
     {
-        GameObject go = new GameObject("Global Volume");
-        Volume volumen = go.AddComponent<Volume>();
-        volumen.isGlobal = true;
-        volumen.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/SampleSceneProfile.asset");
+        GameObject go = DefaultControls.CreateSlider(new DefaultControls.Resources());
+        go.name = nombre;
+        go.transform.SetParent(padre, false);
+        Slider barra = go.GetComponent<Slider>();
+        barra.interactable = false;
+        barra.transition = Selectable.Transition.None;
+        Object.DestroyImmediate(barra.handleRect.parent.gameObject);
+        barra.handleRect = null;
+        barra.minValue = 0f;
+        barra.maxValue = 1f;
+        barra.value = 1f;
+        Anclar(go.GetComponent<RectTransform>(), ancla, ancla, posicion, tamano);
+        go.transform.Find("Background").GetComponent<Image>().color = new Color(0, 0, 0, 0.6f);
+        barra.fillRect.GetComponent<Image>().color = color;
+        return barra;
+    }
+
+    // Dos volúmenes globales de post-procesado:
+    // - "Ambiente": el aspecto fijo (tonemapping ACES, bloom para fuego, luces y señales, color);
+    // - "Estado": lo que cambia con el jugador (humo, vida, golpes), lo maneja EfectosPantalla.
+    static void CrearVolumenGlobal(GameObject jugador)
+    {
+        VolumeProfile ambiente = NuevoPerfil("Assets/Settings/FICCT_Ambiente.asset");
+        Tonemapping tonos = ambiente.Add<Tonemapping>();
+        tonos.mode.Override(TonemappingMode.ACES);
+        Bloom bloom = ambiente.Add<Bloom>();
+        bloom.threshold.Override(1.0f);
+        bloom.intensity.Override(0.9f);
+        bloom.scatter.Override(0.7f);
+        ColorAdjustments ajuste = ambiente.Add<ColorAdjustments>();
+        ajuste.postExposure.Override(0.35f);
+        ajuste.contrast.Override(12f);
+        ajuste.saturation.Override(6f);
+        ShadowsMidtonesHighlights tonosMedios = ambiente.Add<ShadowsMidtonesHighlights>();
+        tonosMedios.shadows.Override(new Vector4(0.97f, 0.99f, 1.05f, 0f));     // sombras un poco frías
+        tonosMedios.highlights.Override(new Vector4(1.04f, 1.01f, 0.96f, 0f));  // luces un poco cálidas
+        GuardarPerfil(ambiente);
+
+        VolumeProfile estado = NuevoPerfil("Assets/Settings/FICCT_Estado.asset");
+        Vignette vineta = estado.Add<Vignette>();
+        vineta.intensity.Override(0.2f);
+        vineta.smoothness.Override(0.45f);
+        vineta.color.Override(Color.black);
+        ColorAdjustments color = estado.Add<ColorAdjustments>();
+        color.saturation.Override(0f);
+        color.colorFilter.Override(Color.white);
+        color.postExposure.Override(0f);
+        estado.Add<ChromaticAberration>().intensity.Override(0f);
+        estado.Add<LensDistortion>().intensity.Override(0f);
+        FilmGrain grano = estado.Add<FilmGrain>();
+        grano.type.Override(FilmGrainLookup.Thin2);
+        grano.intensity.Override(0.12f);
+        DepthOfField desenfoque = estado.Add<DepthOfField>();
+        desenfoque.mode.Override(DepthOfFieldMode.Off);
+        desenfoque.gaussianStart.Override(25f);
+        desenfoque.gaussianEnd.Override(50f);
+        desenfoque.gaussianMaxRadius.Override(1.2f);
+        GuardarPerfil(estado);
+
+        GameObject goAmbiente = new GameObject("Volumen_Ambiente");
+        Volume volumenAmbiente = goAmbiente.AddComponent<Volume>();
+        volumenAmbiente.isGlobal = true;
+        volumenAmbiente.sharedProfile = ambiente;
+
+        GameObject goEstado = new GameObject("Volumen_Estado");
+        Volume volumenEstado = goEstado.AddComponent<Volume>();
+        volumenEstado.isGlobal = true;
+        volumenEstado.priority = 1f;
+        volumenEstado.sharedProfile = estado;
+        EfectosPantalla efectos = goEstado.AddComponent<EfectosPantalla>();
+        Set(efectos, "volumen", volumenEstado);
+        Set(efectos, "salud", jugador.GetComponent<SaludJugador>());
+    }
+
+    static VolumeProfile NuevoPerfil(string ruta)
+    {
+        AssetDatabase.DeleteAsset(ruta);
+        VolumeProfile perfil = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(perfil, ruta);
+        return perfil;
+    }
+
+    // Los efectos de un perfil se guardan como sub-assets dentro del mismo archivo.
+    static void GuardarPerfil(VolumeProfile perfil)
+    {
+        foreach (VolumeComponent componente in perfil.components)
+        {
+            componente.name = componente.GetType().Name;
+            AssetDatabase.AddObjectToAsset(componente, perfil);
+        }
+        EditorUtility.SetDirty(perfil);
     }
 
     // =====================================================================
@@ -924,7 +1208,114 @@ public static class GeneradorFICCT
         Set(fuego, "escalaGrande", 1.6f);
         Set(fuego, "resistencia", 100f);
         Set(fuego, "obstaculo", obstaculo);
+
+        // La luz del fuego proyecta sombras que titilan con la llama.
+        Light luz = go.GetComponentInChildren<Light>(true);
+        if (luz != null)
+        {
+            luz.shadows = LightShadows.Soft;
+            luz.shadowStrength = 0.85f;
+            luz.color = new Color(1f, 0.55f, 0.22f);
+            // Resolución baja: son varias luces puntuales con sombra a la vez.
+            var datosLuz = new SerializedObject(luz.GetUniversalAdditionalLightData());
+            SerializedProperty nivel = datosLuz.FindProperty("m_AdditionalLightsShadowResolutionTier");
+            if (nivel != null)
+            {
+                nivel.intValue = UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierLow;
+                datosLuz.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        Set(fuego, "chispas", CrearChispas(go.transform));
+        Set(fuego, "vapor", CrearVapor(go.transform));
+
+        // Mancha de quemado en el suelo (aparece al encenderse y queda aunque lo apaguen).
+        GameObject marca = Primitivo(PrimitiveType.Cylinder, "MarcaQuemadura", go.transform, new Vector3(0, 0.012f, 0),
+            new Vector3(0.9f, 0.004f, 0.9f), matQuemado, false);
+        marca.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        Set(fuego, "marcaQuemadura", marca);
         return fuego;
+    }
+
+    // Brasas que suben del fuego, brillantes (HDR + bloom) y con turbulencia.
+    static ParticleSystem CrearChispas(Transform padre)
+    {
+        GameObject go = new GameObject("Chispas");
+        go.transform.SetParent(padre, false);
+        go.transform.localPosition = new Vector3(0, 0.3f, 0);
+        go.transform.localRotation = Quaternion.Euler(-90f, 0, 0);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = ps.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.4f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.06f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.4f), new Color(1f, 0.45f, 0.1f));
+        main.gravityModifier = -0.15f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        main.maxParticles = 120;
+        ParticleSystem.EmissionModule emision = ps.emission;
+        emision.rateOverTime = 22f;
+        ParticleSystem.ShapeModule forma = ps.shape;
+        forma.shapeType = ParticleSystemShapeType.Cone;
+        forma.angle = 25f;
+        forma.radius = 0.5f;
+        ParticleSystem.NoiseModule ruido = ps.noise;
+        ruido.enabled = true;
+        ruido.strength = 1.2f;
+        ruido.frequency = 0.8f;
+        ParticleSystem.ColorOverLifetimeModule color = ps.colorOverLifetime;
+        color.enabled = true;
+        Gradient gradiente = new Gradient();
+        gradiente.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(new Color(1f, 0.3f, 0.1f), 1) },
+            new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 0.6f), new GradientAlphaKey(0, 1) });
+        color.color = gradiente;
+        ParticleSystemRenderer render = go.GetComponent<ParticleSystemRenderer>();
+        render.sharedMaterial = matChispa;
+        render.renderMode = ParticleSystemRenderMode.Stretch;
+        render.velocityScale = 0.06f;
+        render.lengthScale = 1.5f;
+        return ps;
+    }
+
+    // Nube de vapor blanco que sale cuando el extintor golpea el fuego (se emite por código).
+    static ParticleSystem CrearVapor(Transform padre)
+    {
+        GameObject go = new GameObject("Vapor");
+        go.transform.SetParent(padre, false);
+        go.transform.localPosition = new Vector3(0, 0.4f, 0);
+        go.transform.localRotation = Quaternion.Euler(-90f, 0, 0);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.5f, 1.2f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 150;
+        ParticleSystem.EmissionModule emision = ps.emission;
+        emision.rateOverTime = 0f;
+        ParticleSystem.ShapeModule forma = ps.shape;
+        forma.shapeType = ParticleSystemShapeType.Cone;
+        forma.angle = 35f;
+        forma.radius = 0.4f;
+        ParticleSystem.SizeOverLifetimeModule tamano = ps.sizeOverLifetime;
+        tamano.enabled = true;
+        tamano.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 2f));
+        ParticleSystem.ColorOverLifetimeModule color = ps.colorOverLifetime;
+        color.enabled = true;
+        Gradient gradiente = new Gradient();
+        gradiente.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+            new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(0.8f, 0.15f), new GradientAlphaKey(0, 1) });
+        color.color = gradiente;
+        go.GetComponent<ParticleSystemRenderer>().sharedMaterial = matVapor;
+        return ps;
     }
 
     static void CrearDerrumbe(Transform padre)
@@ -936,23 +1327,49 @@ public static class GeneradorFICCT
         // Escombros que tapan la puerta principal (sin cortar el pasillo).
         var escombros = new List<Transform>();
         var azar = new System.Random(7);
-        for (int i = 0; i < 9; i++)
+        // Tres filas que no se tocan entre sí ni con la pared (si al aparecer se superponen,
+        // la física las separa de golpe): afuera, dentro del vano de la puerta y en el pasillo.
+        foreach ((float z, float fondo) in new[] { (-0.62f, 0.7f), (0f, 0.17f), (0.62f, 0.7f) })
         {
-            float x = 16.6f + (i % 5) * 0.75f;
-            float z = i < 5 ? -0.5f : 0.35f;
-            float alto = 0.6f + (float)azar.NextDouble() * 1.4f;
-            GameObject pieza = Caja("Escombro", go.transform, new Vector3(x - 18f, alto / 2f, z), new Vector3(1.0f, alto, 0.8f), matEscombros);
-            pieza.transform.rotation = Quaternion.Euler((float)azar.NextDouble() * 20f - 10f, (float)azar.NextDouble() * 40f - 20f, (float)azar.NextDouble() * 20f - 10f);
-            escombros.Add(pieza.transform);
+            for (int i = 0; i < 3; i++)
+            {
+                float x = -0.75f + i * 0.75f;
+                float alto = 0.7f + (float)azar.NextDouble() * (fondo < 0.5f ? 1.3f : 0.8f);
+                GameObject pieza = Caja("Escombro", go.transform, new Vector3(x, alto / 2f, z), new Vector3(0.68f, alto, fondo), matEscombros);
+                pieza.transform.rotation = Quaternion.Euler(0, (float)azar.NextDouble() * 10f - 5f, 0);
+                CuerpoFisico(pieza, 120f + alto * 80f);
+                escombros.Add(pieza.transform);
+            }
         }
-        GameObject viga = Caja("Viga", go.transform, new Vector3(0, 1.1f, 0.1f), new Vector3(3.4f, 0.35f, 0.35f), matPeligro);
-        viga.transform.rotation = Quaternion.Euler(0, 0, 18f);
+        // La viga cae al final, encima de la fila de afuera.
+        GameObject viga = Caja("Viga", go.transform, new Vector3(0, 1.75f, -0.62f), new Vector3(2.2f, 0.3f, 0.3f), matPeligro);
+        viga.transform.rotation = Quaternion.Euler(0, 0, 12f);
+        CuerpoFisico(viga, 250f);
         escombros.Add(viga.transform);
+
+        // Cascotes chicos: ruedan por el suelo y se pueden patear.
+        for (int i = 0; i < 14; i++)
+        {
+            float lado = 0.15f + (float)azar.NextDouble() * 0.25f;
+            float z = i % 2 == 0 ? -1.2f - (float)azar.NextDouble() * 0.8f : 1.1f + (float)azar.NextDouble() * 0.6f;
+            Vector3 posicion = new Vector3((float)azar.NextDouble() * 2.2f - 1.1f, 0.4f + (float)azar.NextDouble() * 0.8f, z);
+            GameObject cascote = Caja("Cascote", go.transform, posicion, new Vector3(lado, lado * 0.7f, lado * 1.2f), matEscombros);
+            cascote.transform.rotation = Random.rotation;
+            CuerpoFisico(cascote, 8f + lado * 30f);
+            escombros.Add(cascote.transform);
+        }
+
+        AudioSource sonido = go.AddComponent<AudioSource>();
+        sonido.clip = GeneradorAudio.Cargar("Derrumbe");
+        sonido.playOnAwake = false;
+        sonido.spatialBlend = 0.7f;
+        sonido.minDistance = 6f;
+        sonido.maxDistance = 90f;
 
         NavMeshObstacle obstaculo = go.AddComponent<NavMeshObstacle>();
         obstaculo.shape = NavMeshObstacleShape.Box;
-        obstaculo.center = new Vector3(0, 1f, -0.2f);
-        obstaculo.size = new Vector3(3.4f, 2f, 1.4f);
+        obstaculo.center = new Vector3(0, 1f, 0f);
+        obstaculo.size = new Vector3(3f, 2f, 2.2f);
         obstaculo.carving = true;
 
         ParticleSystem polvo = go.AddComponent<ParticleSystem>();
@@ -977,7 +1394,295 @@ public static class GeneradorFICCT
         Set(ruta, "escombros", escombros.ToArray());
         Set(ruta, "obstaculo", obstaculo);
         Set(ruta, "polvo", polvo);
+        Set(ruta, "sonido", sonido);
         Set(ruta, "segundosTrasLaAlarma", 50f);
+        Set(ruta, "alturaCaida", 1.1f);
+    }
+
+    // Agrega un Rigidbody (interpolado, con detección continua para que no atraviese el suelo).
+    static Rigidbody CuerpoFisico(GameObject go, float masa)
+    {
+        Rigidbody rb = go.AddComponent<Rigidbody>();
+        rb.mass = masa;
+        rb.linearDamping = 0.05f;
+        rb.angularDamping = 0.3f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        rb.maxDepenetrationVelocity = 1.5f;   // si algo aparece encimado, se separa despacio
+        return rb;
+    }
+
+    // Objetos sueltos con física: sillas en las aulas, basureros en los pasillos y cajas.
+    // Se crean después de hornear el NavMesh: las personas no los esquivan, los empujan.
+    static void CrearObjetosFisicos(Transform padre)
+    {
+        Transform raiz = Grupo("ObjetosFisicos", padre);
+        var azar = new System.Random(99);
+        float A() => (float)azar.NextDouble();
+
+        for (int piso = 0; piso < Pisos; piso++)
+        {
+            float y = piso * AltoPiso;
+            for (int aula = 0; aula < AulasPorPiso; aula++)
+            {
+                if (piso == PisoLaboratorio && aula == AulaLaboratorio)
+                {
+                    continue;
+                }
+                float x = aula * Modulo;
+                // Dos sillas detrás de la primera fila de pupitres, un poco desordenadas.
+                foreach (float columna in new[] { 2.6f, 4.4f })
+                {
+                    Silla(raiz, new Vector3(x + columna + A() * 0.3f - 0.15f, y, 6.1f + 0.62f + A() * 0.15f), 180f + A() * 30f - 15f);
+                }
+            }
+            // Basureros en el pasillo, pegados a la pared.
+            foreach (float x in new[] { 2.4f, 22.6f, 32.6f })
+            {
+                Basurero(raiz, new Vector3(x + A() * 0.5f, y, FinPasillo - 0.45f));
+            }
+        }
+
+        // Cajas apiladas en el pasillo del piso 2, cerca del laboratorio (la explosión las lanza).
+        float p2 = 1 * AltoPiso;
+        Caja3D(raiz, new Vector3(28.3f, p2 + 0.25f, 2.5f), new Vector3(0.6f, 0.5f, 0.5f), 0f);
+        Caja3D(raiz, new Vector3(29.0f, p2 + 0.25f, 2.55f), new Vector3(0.6f, 0.5f, 0.45f), 10f);
+        Caja3D(raiz, new Vector3(28.6f, p2 + 0.7f, 2.5f), new Vector3(0.5f, 0.4f, 0.4f), -8f);
+        Caja3D(raiz, new Vector3(16.8f, p2 + 0.2f, 2.55f), new Vector3(0.5f, 0.4f, 0.4f), 5f);
+        Silla(raiz, new Vector3(17.6f, p2, 2.2f), 70f);
+        // Sillas del laboratorio (salen volando si explota el cilindro de gas).
+        float xLab = AulaLaboratorio * Modulo;
+        Silla(raiz, new Vector3(xLab + 1.6f, p2, 6.6f), 100f);
+        Silla(raiz, new Vector3(xLab + 1.7f, p2, 7.8f), 75f);
+        Silla(raiz, new Vector3(xLab + 3.4f, p2, 9.3f), 170f);
+        Caja3D(raiz, new Vector3(xLab + 5.2f, p2 + 0.25f, 4.2f), new Vector3(0.6f, 0.5f, 0.5f), 20f);
+        // Y en la planta baja, junto a la salida principal (el derrumbe las alcanza).
+        Caja3D(raiz, new Vector3(15.2f, 0.25f, 2.55f), new Vector3(0.6f, 0.5f, 0.5f), 12f);
+        Caja3D(raiz, new Vector3(20.9f, 0.2f, 2.6f), new Vector3(0.5f, 0.4f, 0.4f), -5f);
+    }
+
+    static ObjetoFisico ObjetoSuelto(GameObject go, string nombre, float masa)
+    {
+        CuerpoFisico(go, masa).collisionDetectionMode = CollisionDetectionMode.Discrete;
+        AudioSource golpe = go.AddComponent<AudioSource>();
+        golpe.playOnAwake = false;
+        golpe.spatialBlend = 1f;
+        golpe.minDistance = 1.5f;
+        golpe.maxDistance = 20f;
+        golpe.volume = 0.8f;
+        ObjetoFisico objeto = go.AddComponent<ObjetoFisico>();
+        Set(objeto, "nombreObjeto", nombre);
+        Set(objeto, "fuenteGolpe", golpe);
+        Set(objeto, "sonidoGolpe", sonidoGolpe);
+        return objeto;
+    }
+
+    static void Silla(Transform padre, Vector3 posicion, float giro)
+    {
+        GameObject silla = new GameObject("Silla");
+        silla.transform.SetParent(padre, false);
+        silla.transform.SetPositionAndRotation(posicion, Quaternion.Euler(0, giro, 0));
+        Caja("Asiento", silla.transform, new Vector3(0, 0.45f, 0), new Vector3(0.44f, 0.05f, 0.42f), matPupitre);
+        Caja("Respaldo", silla.transform, new Vector3(0, 0.72f, -0.19f), new Vector3(0.44f, 0.45f, 0.04f), matPupitre);
+        foreach (Vector2 pata in new[] { new Vector2(-0.19f, -0.18f), new Vector2(0.19f, -0.18f), new Vector2(-0.19f, 0.18f), new Vector2(0.19f, 0.18f) })
+        {
+            Caja("Pata", silla.transform, new Vector3(pata.x, 0.215f, pata.y), new Vector3(0.035f, 0.43f, 0.035f), matNegro, false);
+        }
+        // Una caja de colisión para las patas: así la silla se apoya en el suelo.
+        BoxCollider patas = silla.AddComponent<BoxCollider>();
+        patas.center = new Vector3(0, 0.215f, 0);
+        patas.size = new Vector3(0.42f, 0.43f, 0.4f);
+        ObjetoSuelto(silla, "la silla", 5f);
+    }
+
+    static void Basurero(Transform padre, Vector3 posicion)
+    {
+        GameObject basurero = Primitivo(PrimitiveType.Cylinder, "Basurero", padre, posicion + Vector3.up * 0.35f,
+            new Vector3(0.38f, 0.35f, 0.38f), matBasurero, false);
+        CapsuleCollider colision = basurero.AddComponent<CapsuleCollider>();
+        colision.height = 2f;
+        colision.radius = 0.5f;
+        ObjetoSuelto(basurero, "el basurero", 4f);
+    }
+
+    static void Caja3D(Transform padre, Vector3 posicion, Vector3 tamano, float giro)
+    {
+        GameObject caja = Caja("CajaCarton", padre, posicion, tamano, matCarton);
+        caja.transform.rotation = Quaternion.Euler(0, giro, 0);
+        ObjetoSuelto(caja, "la caja", 3f);
+    }
+
+    // Llave de paso en el pasillo del piso 2 y cilindro de gas dentro del laboratorio.
+    static CilindroGas CrearGas(Transform padre, PropagacionFuego propagacion, PuertaCortafuego puerta, out ValvulaGas valvula)
+    {
+        float y = PisoLaboratorio * AltoPiso;
+        Transform raiz = Grupo("Gas", padre);
+
+        // Tubería amarilla por la pared del pasillo hasta el laboratorio.
+        CajaMinMax("Tuberia", raiz, new Vector3(15.6f, y + 2.95f, FinPasillo - 0.16f), new Vector3(19.4f, y + 3.03f, FinPasillo - 0.08f), matPeligro, false);
+        CajaMinMax("TuberiaBajada", raiz, new Vector3(15.56f, y + 1.3f, FinPasillo - 0.16f), new Vector3(15.64f, y + 3.03f, FinPasillo - 0.08f), matPeligro, false);
+
+        GameObject goValvula = new GameObject("LlaveDeGas");
+        goValvula.transform.SetParent(raiz, false);
+        goValvula.transform.position = new Vector3(15.6f, y + 1.25f, FinPasillo - 0.12f);
+        Caja("Cuerpo", goValvula.transform, Vector3.zero, new Vector3(0.18f, 0.18f, 0.12f), matPeligro);
+        Transform volante = Grupo("Volante", goValvula.transform);
+        volante.localPosition = new Vector3(0, 0, -0.14f);
+        volante.localRotation = Quaternion.Euler(90f, 0, 0);
+        Primitivo(PrimitiveType.Cylinder, "Rueda", volante, Vector3.zero, new Vector3(0.32f, 0.02f, 0.32f), matPulsador, false);
+        Caja("Radio", volante, Vector3.zero, new Vector3(0.3f, 0.03f, 0.04f), matNegro, false);
+        Caja("Radio", volante, Vector3.zero, new Vector3(0.04f, 0.03f, 0.3f), matNegro, false);
+        BoxCollider zonaValvula = goValvula.AddComponent<BoxCollider>();
+        zonaValvula.center = new Vector3(0, 0, -0.1f);
+        zonaValvula.size = new Vector3(0.45f, 0.45f, 0.3f);
+        Texto(raiz, "LLAVE DE GAS\nLABORATORIO", goValvula.transform.position + new Vector3(-0.6f, 0.25f, -0.02f), Quaternion.identity, 0.7f, new Color(0.1f, 0.1f, 0.1f), 0.9f);
+        Caja("Placa", raiz, goValvula.transform.position + new Vector3(-0.6f, 0.25f, 0.02f), new Vector3(0.8f, 0.4f, 0.02f), matPeligro, false);
+        AudioSource sonidoValvula = goValvula.AddComponent<AudioSource>();
+        sonidoValvula.clip = GeneradorAudio.Cargar("Valvula");
+        sonidoValvula.playOnAwake = false;
+        sonidoValvula.spatialBlend = 0.8f;
+        valvula = goValvula.AddComponent<ValvulaGas>();
+        Set(valvula, "volante", volante);
+        Set(valvula, "sonido", sonidoValvula);
+
+        // El cilindro, al fondo del laboratorio.
+        GameObject goCilindro = new GameObject("CilindroGas");
+        goCilindro.transform.SetParent(raiz, false);
+        goCilindro.transform.position = new Vector3(AulaLaboratorio * Modulo + 0.6f, y, 9.6f);
+        Transform modelo = Grupo("Modelo", goCilindro.transform);
+        Primitivo(PrimitiveType.Cylinder, "Cuerpo", modelo, new Vector3(0, 0.7f, 0), new Vector3(0.4f, 0.6f, 0.4f), matCilindroGas, true);
+        Primitivo(PrimitiveType.Sphere, "Cupula", modelo, new Vector3(0, 1.3f, 0), new Vector3(0.4f, 0.25f, 0.4f), matCilindroGas, false);
+        Primitivo(PrimitiveType.Cylinder, "Valvula", modelo, new Vector3(0, 1.5f, 0), new Vector3(0.1f, 0.08f, 0.1f), matNegro, false);
+        Texto(modelo, "GAS", goCilindro.transform.position + new Vector3(0, 0.8f, -0.21f), Quaternion.identity, 1.6f, Color.white, 0.6f);
+
+        ParticleSystem bola = Estallido(goCilindro.transform, "BolaDeFuego", matBolaFuego, 70, new Vector2(4f, 11f), new Vector2(0.5f, 1.1f), new Vector2(0.8f, 2.2f), 0f);
+        ParticleSystem humo = Estallido(goCilindro.transform, "HumoExplosion", matHumoNegro, 50, new Vector2(1.5f, 5f), new Vector2(3f, 6f), new Vector2(1.5f, 3.5f), -0.05f);
+        GameObject goDestello = new GameObject("Destello");
+        goDestello.transform.SetParent(goCilindro.transform, false);
+        goDestello.transform.localPosition = new Vector3(0, 1.2f, 0);
+        Light destello = goDestello.AddComponent<Light>();
+        destello.type = LightType.Point;
+        destello.color = new Color(1f, 0.6f, 0.25f);
+        destello.range = 18f;
+        destello.intensity = 25f;
+        destello.enabled = false;
+        AudioSource sonido = goCilindro.AddComponent<AudioSource>();
+        sonido.clip = GeneradorAudio.Cargar("Explosion");
+        sonido.playOnAwake = false;
+        sonido.spatialBlend = 0.5f;
+        sonido.minDistance = 10f;
+        sonido.maxDistance = 120f;
+
+        CilindroGas cilindro = goCilindro.AddComponent<CilindroGas>();
+        Set(cilindro, "valvula", valvula);
+        Set(cilindro, "propagacion", propagacion);
+        Set(cilindro, "puerta", puerta);
+        Set(cilindro, "segundosDeIncendio", 150f);
+        Set(cilindro, "radio", 12f);
+        Set(cilindro, "velocidadMaxima", 18f);
+        Set(cilindro, "modelo", modelo.gameObject);
+        Set(cilindro, "bolaDeFuego", bola);
+        Set(cilindro, "humo", humo);
+        Set(cilindro, "destello", destello);
+        Set(cilindro, "sonido", sonido);
+        Set(cilindro, "fuegosQueAviva", new[] { "Fuego_Pasillo2_A", "Fuego_Pasillo2_B" }
+            .Select(n => GameObject.Find(n)).Where(g => g != null).Select(g => g.GetComponent<Fuego>()).ToArray());
+        return cilindro;
+    }
+
+    // Un estallido de partículas que sale en todas direcciones (bola de fuego, humo).
+    static ParticleSystem Estallido(Transform padre, string nombre, Material material, int cantidad, Vector2 velocidad,
+        Vector2 vida, Vector2 tamano, float gravedad)
+    {
+        GameObject go = new GameObject(nombre);
+        go.transform.SetParent(padre, false);
+        go.transform.localPosition = new Vector3(0, 1f, 0);
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        ParticleSystem.MainModule main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.duration = 0.5f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(vida.x, vida.y);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(velocidad.x, velocidad.y);
+        main.startSize = new ParticleSystem.MinMaxCurve(tamano.x, tamano.y);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = gravedad;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = cantidad * 2;
+        ParticleSystem.EmissionModule emision = ps.emission;
+        emision.rateOverTime = 0f;
+        emision.SetBursts(new[] { new ParticleSystem.Burst(0f, cantidad) });
+        ParticleSystem.ShapeModule forma = ps.shape;
+        forma.shapeType = ParticleSystemShapeType.Sphere;
+        forma.radius = 0.4f;
+        ParticleSystem.LimitVelocityOverLifetimeModule freno = ps.limitVelocityOverLifetime;
+        freno.enabled = true;
+        freno.limit = 1.5f;
+        freno.dampen = 0.15f;
+        ParticleSystem.SizeOverLifetimeModule crecer = ps.sizeOverLifetime;
+        crecer.enabled = true;
+        crecer.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 0.5f, 1, 2.2f));
+        ParticleSystem.ColorOverLifetimeModule color = ps.colorOverLifetime;
+        color.enabled = true;
+        Gradient gradiente = new Gradient();
+        gradiente.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+            new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0, 1) });
+        color.color = gradiente;
+        go.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+        return ps;
+    }
+
+    // Columna de humo negro que sale del pasillo del piso 2 y sube por encima del techo.
+    static void CrearColumnaHumo(Transform padre)
+    {
+        foreach (Vector3 origen in new[] { new Vector3(20f, 1 * AltoPiso + 2.8f, -0.9f), new Vector3(21f, 1 * AltoPiso + 2.2f, FondoAulas + 0.5f) })
+        {
+            GameObject go = new GameObject("ColumnaHumo");
+            go.transform.SetParent(padre, false);
+            go.transform.position = origen;
+            go.transform.rotation = Quaternion.Euler(-90f, 0, 0);
+            ParticleSystem ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = ps.main;
+            main.playOnAwake = false;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(10f, 14f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(2.5f, 4f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new Color(1f, 1f, 1f, 0.75f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 220;
+            ParticleSystem.EmissionModule emision = ps.emission;
+            emision.rateOverTime = 0f;
+            ParticleSystem.ShapeModule forma = ps.shape;
+            forma.shapeType = ParticleSystemShapeType.Cone;
+            forma.angle = 12f;
+            forma.radius = 1.5f;
+            ParticleSystem.VelocityOverLifetimeModule viento = ps.velocityOverLifetime;
+            viento.enabled = true;
+            viento.space = ParticleSystemSimulationSpace.World;
+            viento.x = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+            viento.y = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
+            viento.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+            ParticleSystem.NoiseModule ruido = ps.noise;
+            ruido.enabled = true;
+            ruido.strength = 0.6f;
+            ruido.frequency = 0.15f;
+            ParticleSystem.SizeOverLifetimeModule crecer = ps.sizeOverLifetime;
+            crecer.enabled = true;
+            crecer.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0, 0.6f, 1, 3.2f));
+            ParticleSystem.ColorOverLifetimeModule color = ps.colorOverLifetime;
+            color.enabled = true;
+            Gradient gradiente = new Gradient();
+            gradiente.SetKeys(new[] { new GradientColorKey(new Color(0.5f, 0.5f, 0.5f), 0), new GradientColorKey(Color.white, 1) },
+                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.1f), new GradientAlphaKey(0.6f, 0.6f), new GradientAlphaKey(0, 1) });
+            color.color = gradiente;
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = matHumoNegro;
+            ColumnaHumo columna = go.AddComponent<ColumnaHumo>();
+            Set(columna, "particulas", ps);
+        }
     }
 
     static void CrearPulsadores(Transform padre)
@@ -1154,11 +1859,33 @@ public static class GeneradorFICCT
         agente.stoppingDistance = 0.3f;
         agente.avoidancePriority = Random.Range(30, 70);
 
+        // Rigidbody cinemático: el agente lo mueve y así empuja bien las sillas y basureros.
+        Rigidbody rb = go.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+
         // El cuerpo es un pivote en los pies: así puede quedar tendido en el suelo.
+        // Torso, cabeza con ojos, mochila, y brazos y piernas que se balancean al caminar.
         Transform cuerpo = Grupo("Cuerpo", go.transform);
-        Primitivo(PrimitiveType.Capsule, "Torso", cuerpo, new Vector3(0, 0.85f, 0), new Vector3(0.55f, 0.82f, 0.45f), material, true);
-        Primitivo(PrimitiveType.Sphere, "Cabeza", cuerpo, new Vector3(0, 1.68f, 0), new Vector3(0.3f, 0.32f, 0.3f), matPersonas[7], false);
-        Caja("Mochila", cuerpo, new Vector3(0, 1.15f, -0.28f), new Vector3(0.38f, 0.45f, 0.15f), matNegro, false);
+        Primitivo(PrimitiveType.Capsule, "Torso", cuerpo, new Vector3(0, 1.17f, 0), new Vector3(0.46f, 0.36f, 0.34f), material, true);
+        Primitivo(PrimitiveType.Sphere, "Cabeza", cuerpo, new Vector3(0, 1.7f, 0), new Vector3(0.27f, 0.3f, 0.27f), matPiel, false);
+        Primitivo(PrimitiveType.Sphere, "Ojo", cuerpo, new Vector3(-0.055f, 1.73f, 0.12f), Vector3.one * 0.045f, matNegro, false);
+        Primitivo(PrimitiveType.Sphere, "Ojo", cuerpo, new Vector3(0.055f, 1.73f, 0.12f), Vector3.one * 0.045f, matNegro, false);
+        Primitivo(PrimitiveType.Sphere, "Pelo", cuerpo, new Vector3(0, 1.78f, -0.02f), new Vector3(0.28f, 0.2f, 0.28f), matNegro, false);
+        Caja("Mochila", cuerpo, new Vector3(0, 1.2f, -0.22f), new Vector3(0.34f, 0.42f, 0.14f), matNegro, false);
+        Transform[] piernas = new Transform[2];
+        Transform[] brazos = new Transform[2];
+        for (int lado = 0; lado < 2; lado++)
+        {
+            float x = lado == 0 ? -1f : 1f;
+            piernas[lado] = Grupo(lado == 0 ? "PiernaIzq" : "PiernaDer", cuerpo);
+            piernas[lado].localPosition = new Vector3(x * 0.11f, 0.82f, 0);
+            // La cápsula de Unity mide 2 de alto: con escala 0.42 la pierna mide 0.84 m.
+            Primitivo(PrimitiveType.Capsule, "Pierna", piernas[lado], new Vector3(0, -0.41f, 0), new Vector3(0.16f, 0.42f, 0.16f), matPantalon, false);
+            brazos[lado] = Grupo(lado == 0 ? "BrazoIzq" : "BrazoDer", cuerpo);
+            brazos[lado].localPosition = new Vector3(x * 0.29f, 1.45f, 0);
+            Primitivo(PrimitiveType.Capsule, "Brazo", brazos[lado], new Vector3(0, -0.28f, 0), new Vector3(0.12f, 0.3f, 0.12f), material, false);
+            Primitivo(PrimitiveType.Sphere, "Mano", brazos[lado], new Vector3(0, -0.6f, 0), Vector3.one * 0.1f, matPiel, false);
+        }
 
         GameObject marcador = null;
         if (perfil == PerfilPersona.Atrapada || perfil == PerfilPersona.Desorientada)
@@ -1178,6 +1905,8 @@ public static class GeneradorFICCT
         Set(persona, "perfil", perfil);
         Set(persona, "cuerpo", cuerpo);
         Set(persona, "marcadorAyuda", marcador);
+        Set(persona, "brazos", brazos);
+        Set(persona, "piernas", piernas);
         Set(persona, "puntosRutina", rutina);
         Set(persona, "rutaEvacuacion", rutaEvacuacion);
         Set(persona, "velocidadRutina", velocidadRutina);
@@ -1186,7 +1915,7 @@ public static class GeneradorFICCT
     }
 
     static GestorEmergencia CrearGestores(Transform padre, Light sol, PuertaCortafuego puerta, GameObject jugador,
-        PropagacionFuego propagacion, out GestorSimulacro gestorSimulacro)
+        PropagacionFuego propagacion, ValvulaGas valvula, CilindroGas cilindro, out GestorSimulacro gestorSimulacro)
     {
         GameObject goGestor = new GameObject("GestorEmergencia");
         goGestor.transform.SetParent(padre, false);
@@ -1212,6 +1941,7 @@ public static class GeneradorFICCT
         Set(luces, "lucesNormales", lucesNormales.ToArray());
         Set(luces, "lamparas", lamparas.ToArray());
         Set(luces, "materialLamparaApagada", matLamparaOff);
+        Set(luces, "balizas", balizas.ToArray());
 
         GameObject goHumo = new GameObject("HumoAmbiente");
         goHumo.transform.SetParent(padre, false);
@@ -1243,6 +1973,10 @@ public static class GeneradorFICCT
         Set(misionAula, "orden", 4);
         Set(misionAula, "nombreAula", "Aula 4-3");
         Set(misionAula, "tamano", new Vector3(5.8f, 3f, 7.8f));
+        MisionValvulaGas misionGas = Grupo("LlaveDeGas", misiones).gameObject.AddComponent<MisionValvulaGas>();
+        Set(misionGas, "orden", 5);
+        Set(misionGas, "valvula", valvula);
+        Set(misionGas, "cilindro", cilindro);
         return gestor;
     }
 
@@ -1292,8 +2026,63 @@ public static class GeneradorFICCT
         else
         {
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            if (material != null && material.HasProperty("_BaseMap") && material.GetTexture("_BaseMap") != null)
+            {
+                MeshFilter filtro = go.GetComponent<MeshFilter>();
+                mallaCuboOriginal ??= filtro.sharedMesh;
+                filtro.sharedMesh = MallaCubo(tamano);
+            }
         }
         return go;
+    }
+
+    static void PrepararMallas()
+    {
+        mallasCubo.Clear();
+        mallaCuboOriginal = null;
+        if (!AssetDatabase.IsValidFolder("Assets/Scenes/FICCT"))
+        {
+            AssetDatabase.CreateFolder("Assets/Scenes", "FICCT");
+        }
+        AssetDatabase.DeleteAsset(RutaMallas);
+    }
+
+    // Un cubo igual al de Unity pero con las UV medidas en metros según su tamaño.
+    // Así una baldosa mide lo mismo en un piso de 36 m que en un escalón.
+    static Mesh MallaCubo(Vector3 tamano)
+    {
+        Vector3Int clave = new Vector3Int(Mathf.RoundToInt(Mathf.Abs(tamano.x) * 100f),
+            Mathf.RoundToInt(Mathf.Abs(tamano.y) * 100f), Mathf.RoundToInt(Mathf.Abs(tamano.z) * 100f));
+        if (mallasCubo.TryGetValue(clave, out Mesh malla))
+        {
+            return malla;
+        }
+        Vector3 metros = (Vector3)clave / 100f;
+        malla = Object.Instantiate(mallaCuboOriginal);
+        malla.name = $"Cubo_{clave.x}x{clave.y}x{clave.z}";
+        Vector3[] vertices = malla.vertices;
+        Vector3[] normales = malla.normals;
+        var uv = new Vector2[vertices.Length];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            Vector3 p = Vector3.Scale(vertices[i], metros);
+            Vector3 n = normales[i];
+            if (Mathf.Abs(n.x) > 0.5f) uv[i] = new Vector2(p.z * Mathf.Sign(n.x), p.y);
+            else if (Mathf.Abs(n.y) > 0.5f) uv[i] = new Vector2(p.x, p.z * Mathf.Sign(n.y));
+            else uv[i] = new Vector2(-p.x * Mathf.Sign(n.z), p.y);
+        }
+        malla.uv = uv;
+        malla.RecalculateTangents();
+        if (mallasCubo.Count == 0)
+        {
+            AssetDatabase.CreateAsset(malla, RutaMallas);
+        }
+        else
+        {
+            AssetDatabase.AddObjectToAsset(malla, RutaMallas);
+        }
+        mallasCubo[clave] = malla;
+        return malla;
     }
 
     static GameObject CajaMinMax(string nombre, Transform padre, Vector3 min, Vector3 max, Material material,

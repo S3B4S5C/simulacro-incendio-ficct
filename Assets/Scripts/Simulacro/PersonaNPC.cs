@@ -18,6 +18,10 @@ public class PersonaNPC : Interactuable
     [SerializeField] GameObject marcadorAyuda;   // el "!" o "?" que flota sobre la cabeza
     [SerializeField] float alturaRebote = 0.1f;
     [SerializeField] float pasosPorSegundo = 3f;
+    [Tooltip("Pivotes de brazos y piernas (izquierda, derecha): se balancean al caminar.")]
+    [SerializeField] Transform[] brazos;
+    [SerializeField] Transform[] piernas;
+    [SerializeField] float anguloPaso = 38f;
 
     [Header("Rutina antes de la alarma")]
     [SerializeField] Transform[] puntosRutina;
@@ -39,6 +43,7 @@ public class PersonaNPC : Interactuable
     bool tieneDestino;
     Coroutine comportamiento;
     float proximoSeguimiento;
+    float faseCaminar;
 
     public string Nombre => nombre;
     public PerfilPersona Perfil => perfil;
@@ -286,10 +291,16 @@ public class PersonaNPC : Interactuable
             transform.Rotate(0f, Mathf.Sin(Time.time * 1.5f) * 60f * Time.deltaTime, 0f);
         }
 
-        // Rebota un poco al caminar, igual que en la clase (PersonaEvacuando).
-        float rapidez = agente.speed > 0f ? agente.velocity.magnitude / agente.speed : 0f;
-        float rebote = Mathf.Abs(Mathf.Sin(Time.time * pasosPorSegundo * Mathf.PI)) * alturaRebote * rapidez;
+        // Rebota un poco al caminar, igual que en la clase (PersonaEvacuando),
+        // y balancea brazos y piernas: la fase avanza con la distancia recorrida.
+        float velocidad = agente.velocity.magnitude;
+        float rapidez = Mathf.Clamp01(velocidad / 1.2f);
+        faseCaminar += velocidad * Time.deltaTime * pasosPorSegundo * 0.9f;
+        float rebote = Mathf.Abs(Mathf.Sin(faseCaminar)) * alturaRebote * rapidez;
         cuerpo.localPosition = posicionCuerpo + Vector3.up * rebote;
+        float giro = Mathf.Sin(faseCaminar) * anguloPaso * rapidez;
+        Balancear(piernas, giro);
+        Balancear(brazos, -giro * 0.8f);
 
         if (marcadorAyuda != null && marcadorAyuda.activeSelf)
         {
@@ -299,6 +310,16 @@ public class PersonaNPC : Interactuable
     }
 
     // ---------- Ayudantes ----------
+
+    static void Balancear(Transform[] extremidades, float angulo)
+    {
+        if (extremidades == null || extremidades.Length < 2)
+        {
+            return;
+        }
+        extremidades[0].localRotation = Quaternion.Euler(angulo, 0f, 0f);
+        extremidades[1].localRotation = Quaternion.Euler(-angulo, 0f, 0f);
+    }
 
     IEnumerator IrA(Vector3 destino, float tolerancia, float maxSegundos)
     {

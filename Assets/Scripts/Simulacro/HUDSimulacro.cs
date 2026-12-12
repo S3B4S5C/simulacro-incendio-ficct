@@ -1,6 +1,7 @@
 using System.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 // Lo que el jugador ve en pantalla: tiempo, objetivo, misiones, mensajes,
 // el texto "E - ..." para interactuar y la carga del extintor.
@@ -23,6 +24,12 @@ public class HUDSimulacro : MonoBehaviour
     [SerializeField] SaludJugador salud;
     [SerializeField] ControladorPrimeraPersona controlador;
     [SerializeField] PropagacionFuego propagacion;
+    [SerializeField] AgarrarObjetos manos;
+
+    [Header("Barras (opcionales)")]
+    [SerializeField] Slider barraAliento;
+    [SerializeField] Slider barraExtintor;
+    [SerializeField] Image mira;
 
     float mensajeHasta;
     readonly StringBuilder constructor = new StringBuilder();
@@ -93,11 +100,40 @@ public class HUDSimulacro : MonoBehaviour
         ActualizarObjetivo(gestor, emergencia, incendio);
         ActualizarMisiones();
 
-        textoInteraccion.text = interaccion.Actual != null ? $"<b>[E]</b> {interaccion.Actual.TextoAccion}" : "";
+        if (manos != null && manos.Sosteniendo)
+        {
+            textoInteraccion.text = "<b>[E]</b> Soltar      <b>[Clic der.]</b> Lanzar";
+        }
+        else
+        {
+            textoInteraccion.text = interaccion.Actual != null ? $"<b>[E]</b> {interaccion.Actual.TextoAccion}" : "";
+        }
+        if (mira != null)
+        {
+            // La mira crece y se pone amarilla cuando hay algo para usar.
+            bool hayAlgo = interaccion.Actual != null;
+            mira.color = hayAlgo ? new Color(1f, 0.85f, 0.2f, 0.95f) : new Color(1f, 1f, 1f, 0.7f);
+            mira.rectTransform.sizeDelta = Vector2.one * (hayAlgo ? 12f : 6f);
+        }
 
         textoExtintor.text = extintor.Equipado
             ? $"Extintor: {Mathf.RoundToInt(extintor.CargaNormalizada * 100f)}%   <size=70%>(clic izquierdo)</size>"
             : "";
+        if (barraExtintor != null)
+        {
+            if (barraExtintor.gameObject.activeSelf != extintor.Equipado)
+            {
+                barraExtintor.gameObject.SetActive(extintor.Equipado);
+            }
+            barraExtintor.value = extintor.CargaNormalizada;
+        }
+        if (barraAliento != null)
+        {
+            barraAliento.value = controlador.AlientoNormalizado;
+            // Agotado, la barra se pone naranja.
+            barraAliento.fillRect.GetComponent<Image>().color = controlador.Agotado
+                ? new Color(1f, 0.55f, 0.15f) : new Color(0.35f, 0.75f, 1f);
+        }
 
         // Si respira humo de pie, se lo recuerda parpadeando.
         bool avisar = salud.EnHumo && !controlador.Agachado;
