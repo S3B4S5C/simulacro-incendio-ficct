@@ -8,7 +8,11 @@ salir solas y llegar al punto de encuentro del patio antes de que el fuego y el 
 - **Motor:** Unity 6000.4.9f1 (URP, AI Navigation, Input System, Shader Graph)
 - **Escena del parcial:** `Assets/Scenes/FICCT.unity` (primera en Build Settings)
 - **Escena de la clase:** `Assets/Scenes/Escenario.unity` (se conserva sin cambios)
-- **Ejecutable Windows:** `Builds/Windows/SimulacroFICCT.exe` (ver "Cómo compilar")
+- **Descarga directa (Release `v1.0`):**
+  - [Ejecutable Windows (`SimulacroFICCT-Windows.zip`)](https://github.com/S3B4S5C/simulacro-incendio-ficct/releases/download/v1.0/SimulacroFICCT-Windows.zip) — descomprimir y ejecutar `SimulacroFICCT.exe`
+  - [Ejecutable Linux (`SimulacroFICCT-Linux.zip`)](https://github.com/S3B4S5C/simulacro-incendio-ficct/releases/download/v1.0/SimulacroFICCT-Linux.zip) — descomprimir y ejecutar `./SimulacroFICCT.x86_64`
+  - [Video demostrativo de partida completa (`SimulacroFICCT-Demo.mp4`)](https://github.com/S3B4S5C/simulacro-incendio-ficct/releases/download/v1.0/SimulacroFICCT-Demo.mp4) (720p, 30 fps, con audio del juego)
+  - [Ver página de la Release `v1.0`](https://github.com/S3B4S5C/simulacro-incendio-ficct/releases/tag/v1.0)
 
 ## Controles
 
